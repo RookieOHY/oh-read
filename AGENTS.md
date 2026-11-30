@@ -17,6 +17,7 @@
 - 阅读进度补写放在 `ReaderView` 卸载 cleanup 里，保证任何退出路径（按钮/Esc/菜单）都不丢进度。
 - 阅读页正文跟随系统深色：`core/readerTheme.ts` 把样式注入 foliate 的 `renderer.setStyles()`（样式自带 `@media (prefers-color-scheme: dark)`，每章 load 时调用即可），页边底色用 `foliate-paginator::part(filter)` 兜底。这两处硬编码的 `#1d1d1f` / `#f5f5f7` 必须与 `--bg-window` / `--text-primary` 的暗色值保持一致。
 - App 图标源文件是 `public/logo-e-solid.svg`（手绘书形的紫底白线版）。改图后跑 `npx tauri icon public/logo-e-solid.svg -o src-tauri/icons`，然后删掉它顺带生成的 `icons/ios`、`icons/android`、`Square*.png`、`StoreLogo.png` —— 本项目只做桌面端，这些是噪音。
+- **换完图标必须强制重编 Rust 侧**：dev 模式的 Dock 图标是 Tauri 从 `generate_context!` 内嵌的 PNG 在运行时设的，而 cargo 不把 `icons/*` 当源文件（只改图标时 `tauri dev` 不会重编，Dock 一直是旧图）。做法：`touch src-tauri/src/lib.rs`（或改任意 .rs）后重启 `npm run tauri dev`，或直接 `cd src-tauri && cargo build`。注意别只看二进制体积判断有没有更新——Mach-O 段对齐会把几 KB 的差异吸收掉。
 
 ## 代码约定
 
