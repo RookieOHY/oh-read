@@ -22,12 +22,12 @@ import { getBook, listBooks } from './core/Storage'
 import { formatError } from './core/errors'
 import { importFiles, summarizeImport, type ImportResult } from './services/importService'
 import { removeBook, restoreBooks, type PendingDelete } from './services/deleteService'
+import { installAppMenu, SHORTCUT_HINT, type AppMenuHandle } from './services/appMenu'
+import { runShortcutOnce, shortcutFromEvent } from './core/shortcuts'
 import Library from './components/Library'
 import ReaderView from './components/Reader/ReaderView'
 import Toast, { toastDuration, type ToastState } from './components/Toast'
 import { Icon } from './components/Icons'
-
-type Theme = 'system' | 'light' | 'dark'
 
 const NAV_ITEMS: { id: string; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
   { id: 'library', label: '书架', icon: 'books' },
@@ -43,7 +43,6 @@ const PLACEHOLDERS: Record<string, { title: string; hint: string }> = {
 }
 
 export default function App() {
-  const [theme, setTheme] = useState<Theme>('system')
   const [active, setActive] = useState('library')
   /** 书架数据（listBooks 的轻量投影，不含文件 Blob） */
   const [books, setBooks] = useState<BookMetaLite[]>([])
@@ -63,6 +62,8 @@ export default function App() {
    * 方案 B（独立原生窗口）的替换点见 core/readerLauncher.ts。
    */
   const [readingBook, setReadingBook] = useState<BookRecord | null>(null)
+  /** 阅读视图的目录抽屉开关（提升到 App：原生菜单 ⌘⇧T 也要能切换它） */
+  const [tocOpen, setTocOpen] = useState(false)
   /**
    * 软删除暂存区：被删除的书籍记录暂存（与 undo toast 同生命周期）。
    * 记录已从数据库移除，撤销窗口内若不恢复，超时后 Blob 由垃圾回收，
@@ -72,14 +73,10 @@ export default function App() {
   /** 隐藏的文件选择 input */
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  // 主题切换：写入 <html data-theme="...">，CSS 变量随之生效
+  // 原生窗口里隐藏 Web 版模拟交通灯，改用系统交通灯（外观跟随系统）
   useEffect(() => {
-    const root = document.documentElement
-    if (theme === 'system') root.removeAttribute('data-theme')
-    else root.setAttribute('data-theme', theme)
-    // 原生窗口里隐藏 Web 版模拟交通灯，改用系统交通灯
-    if ('__TAURI_INTERNALS__' in window) root.classList.add('tauri')
-  }, [theme])
+    if ('__TAURI_INTERNALS__' in window) document.documentElement.classList.add('tauri')
+  }, [])
 
   // 首次挂载时加载书架
   useEffect(() => {
@@ -173,6 +170,14 @@ export default function App() {
     })()
   }, [])
 
+  /** 分组动作（分组数据模型尚未落地：先给出明确反馈，不静默失败） */
+  const handleGroup = useCallback((targets: BookMetaLite[]) => {
+    setToast({
+      kind: 'info',
+      text: `分组功能开发中（已选 ${targets.length} 本）`,
+    })
+  }, [])
+
   /** 点击书籍：取完整记录后进入阅读视图（方案 A 入口；方案 B 见 core/readerLauncher.ts） */
   const handleOpen = useCallback(async (book: BookMetaLite) => {
     const record = await getBook(book.id)
@@ -185,9 +190,10 @@ export default function App() {
     setReadingBook(record)
   }, [])
 
-  /** 退出阅读视图，回到书架 */
+  /** 退出阅读视图，回到书架（进度补写在 ReaderView 卸载时统一处理） */
   const closeReader = useCallback(() => {
     setReadingBook(null)
+    setTocOpen(false)
   }, [])
 
   /** 切换侧边栏并记住偏好 */
@@ -198,8 +204,64 @@ export default function App() {
     })
   }, [])
 
-  const themeIcon: Parameters<typeof Icon>[0]['name'] =
-    theme === 'light' ? 'sun' : theme === 'dark' ? 'moon' : 'laptop'
+  /** 原生菜单句柄（浏览器预览为 null） */
+  const menuRef = useRef<AppMenuHandle | null>(null)
+  /** 最新界面状态：安装菜单时取初值，避免把状态写进安装 effect 的依赖 */
+  const menuStateRef = useRef({ sidebarOpen, reading: readingBook != null })
+
+  // 安装原生菜单栏（命令 + 快捷键提示的「家」，标题栏图标因此可以精简）
+  useEffect(() => {
+    let cancelled = false
+    let handle: AppMenuHandle | null = null
+    void installAppMenu(
+      {
+        onImport: () => fileInputRef.current?.click(),
+        onToggleSidebar: toggleSidebar,
+        onToggleToc: () => setTocOpen(open => !open),
+        onBackToLibrary: closeReader,
+        onShowShortcuts: () => setToast({ kind: 'info', text: SHORTCUT_HINT }),
+      },
+      menuStateRef.current,
+    ).then(installed => {
+      // StrictMode 下安装可能晚于清理到达：此时直接释放，避免留下两份菜单
+      if (cancelled) {
+        installed?.dispose()
+        return
+      }
+      handle = installed
+      menuRef.current = installed
+    })
+    return () => {
+      cancelled = true
+      handle?.dispose()
+      menuRef.current = null
+    }
+  }, [toggleSidebar, closeReader])
+
+  // 界面状态 → 菜单文案/可用性（显示/隐藏侧边栏、目录与返回书架的启用态）
+  useEffect(() => {
+    menuStateRef.current = { sidebarOpen, reading: readingBook != null }
+    menuRef.current?.update(menuStateRef.current)
+  }, [sidebarOpen, readingBook])
+
+  // JS 快捷键兜底：浏览器预览没有原生菜单；原生环境下与菜单 accelerator
+  // 通过 runShortcutOnce 去重，保证一次按键只产生一次语义动作
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const action = shortcutFromEvent(e)
+      if (!action) return
+      // 目录只在阅读视图有意义
+      if (action === 'toc' && !readingBook) return
+      e.preventDefault()
+      runShortcutOnce(action, () => {
+        if (action === 'import') fileInputRef.current?.click()
+        else if (action === 'sidebar') toggleSidebar()
+        else setTocOpen(open => !open)
+      })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [readingBook, toggleSidebar])
 
   return (
     <div className="app">
@@ -217,51 +279,50 @@ export default function App() {
         }}
       />
 
-      <header className="titlebar" data-tauri-drag-region>
-        <div className="traffic-lights" data-tauri-drag-region aria-hidden="true">
-          <span className="dot close" />
-          <span className="dot minimize" />
-          <span className="dot maximize" />
-        </div>
-        {/* 侧边栏切换按钮：macOS 惯例放在标题栏最左侧（交通灯之后） */}
-        <div className="toolbar-left">
-          <button
-            className={`tool-btn ${sidebarOpen ? 'active' : ''}`}
-            title={sidebarOpen ? '隐藏侧边栏' : '显示侧边栏'}
-            aria-label={sidebarOpen ? '隐藏侧边栏' : '显示侧边栏'}
-            onClick={toggleSidebar}
-          >
-            <Icon name="sidebar" />
-          </button>
-        </div>
-        <div className="titlebar-title" data-tauri-drag-region>oread</div>
-        <div className="toolbar">
-          <button
-            className="tool-btn"
-            title="添加书籍 (Cmd+O)"
-            aria-label="添加书籍"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Icon name="plus" />
-          </button>
-          <button className="tool-btn" title="搜索（开发中）" aria-label="搜索">
-            <Icon name="search" />
-          </button>
-          <span className="toolbar-separator" />
-          <button
-            className="tool-btn"
-            title={`外观：${theme}（点击切换）`}
-            aria-label="切换外观主题"
-            onClick={() => setTheme(t => (t === 'system' ? 'light' : t === 'light' ? 'dark' : 'system'))}
-          >
-            <Icon name={themeIcon} />
-          </button>
-        </div>
-      </header>
+      {/*
+       * 书架标题栏：只留「侧边栏」与「添加」两个高频入口。
+       * 搜索占位已移除（等书内搜索一起做）；其余命令都在原生菜单栏 + 快捷键。
+       * 阅读视图不渲染这条标题栏——reader-bar 自己顶到窗口上沿承载交通灯。
+       */}
+      {!readingBook && (
+        <header className="titlebar" data-tauri-drag-region>
+          <div className="traffic-lights" data-tauri-drag-region aria-hidden="true">
+            <span className="dot close" />
+            <span className="dot minimize" />
+            <span className="dot maximize" />
+          </div>
+          {/* 侧边栏切换按钮：macOS 惯例放在标题栏最左侧（交通灯之后） */}
+          <div className="toolbar-left">
+            <button
+              className={`tool-btn ${sidebarOpen ? 'active' : ''}`}
+              title={`${sidebarOpen ? '隐藏' : '显示'}侧边栏 (⌘\\)`}
+              aria-label={sidebarOpen ? '隐藏侧边栏' : '显示侧边栏'}
+              onClick={toggleSidebar}
+            >
+              <Icon name="sidebar" />
+            </button>
+          </div>
+          <div className="toolbar">
+            <button
+              className="tool-btn"
+              title="添加书籍 (⌘O)"
+              aria-label="添加书籍"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Icon name="plus" />
+            </button>
+          </div>
+        </header>
+      )}
 
-      {/* 阅读视图：覆盖整个工作区（保留原生标题栏/交通灯） */}
+      {/* 阅读视图：覆盖整个工作区（reader-bar 顶到窗口上沿，交通灯落在它里面） */}
       {readingBook ? (
-        <ReaderView book={readingBook} onBack={closeReader} />
+        <ReaderView
+          book={readingBook}
+          onBack={closeReader}
+          tocOpen={tocOpen}
+          onTocOpenChange={setTocOpen}
+        />
       ) : (
         <div className={`workspace ${sidebarOpen ? '' : 'no-sidebar'}`}>
           <aside className="sidebar">
@@ -293,14 +354,21 @@ export default function App() {
           <main className="content">
             {active === 'library' ? (
               books.length > 0 ? (
-                <Library books={books} onOpen={handleOpen} onDelete={handleDelete} />
+                <Library
+                  books={books}
+                  onOpen={handleOpen}
+                  onDelete={handleDelete}
+                  onGroup={handleGroup}
+                />
               ) : (
                 <div className="empty-state">
                   <div className="empty-icon">
                     <Icon name="books" size={44} />
                   </div>
                   <h1>书架</h1>
-                  <p>把书籍拖到这里，或点击左上角的「添加」按钮</p>
+                  <p>
+                    把书籍拖到这里，或按 <kbd>⌘O</kbd> 导入
+                  </p>
                 </div>
               )
             ) : (
