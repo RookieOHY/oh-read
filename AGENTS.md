@@ -16,6 +16,7 @@
 - 自定义 app menu 时**必须保留「编辑」子菜单**（拷贝/粘贴/全选预定义项），否则 WKWebView 里复制/全选会失效。
 - 阅读进度补写放在 `ReaderView` 卸载 cleanup 里，保证任何退出路径（按钮/Esc/菜单）都不丢进度。
 - 阅读页正文跟随系统深色：`core/readerTheme.ts` 把样式注入 foliate 的 `renderer.setStyles()`（样式自带 `@media (prefers-color-scheme: dark)`，每章 load 时调用即可），页边底色用 `foliate-paginator::part(filter)` 兜底。这两处硬编码的 `#1d1d1f` / `#f5f5f7` 必须与 `--bg-window` / `--text-primary` 的暗色值保持一致。
+- App 图标源文件是 `public/logo-e-solid.svg`（手绘书形的紫底白线版）。改图后跑 `npx tauri icon public/logo-e-solid.svg -o src-tauri/icons`，然后删掉它顺带生成的 `icons/ios`、`icons/android`、`Square*.png`、`StoreLogo.png` —— 本项目只做桌面端，这些是噪音。
 
 ## 代码约定
 
