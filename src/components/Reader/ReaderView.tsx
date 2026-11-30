@@ -15,19 +15,28 @@ import type { BookRecord } from '../../core/Book'
 import type { FoliateTocItem } from '../../types/foliate'
 import { detectFormat } from '../../providers/epubMeta'
 import { loadProgress, saveProgress, type ReadingProgress } from '../../core/progress'
-import TocView from './TocView'
+import { applyReaderTheme } from '../../core/readerTheme'
+import { baseHref, buildPageListIndex, estimateTotalPages, pageOfFraction, type TocPage } from '../../core/pageNumber'
+import ReaderDrawer from './ReaderDrawer'
+import SearchNav from './SearchNav'
+import { useBookSearch } from './useBookSearch'
 import { Icon } from '../Icons'
 
 interface Props {
   book: BookRecord
   /** 返回书架（由 App 提供的 closeReader） */
   onBack: () => void
+  /** 目录抽屉开关（提升到 App：原生菜单 ⌘⇧T 与这里共用同一状态） */
+  tocOpen: boolean
+  onTocOpenChange: (open: boolean) => void
 }
 
-export default function ReaderView({ book, onBack }: Props) {
+export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: Props) {
   /** foliate-view 元素的挂载容器 */
   const containerRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<any>(null)
+  /** 取 foliate-view 元素（稳定引用，避免下游 effect 反复触发） */
+  const getView = useCallback(() => viewRef.current, [])
   /** 当前书是否已打开完成（用于淡入，避免闪白） */
   const [ready, setReady] = useState(false)
   /** 打开失败的提示（例如文件损坏） */
@@ -40,12 +49,21 @@ export default function ReaderView({ book, onBack }: Props) {
   const lastDetailRef = useRef<{ index: number; fraction: number; overall: number } | null>(null)
   /** 当前书的 foliate book 对象（TXT 有 dispose 逻辑，卸载时统一释放 blob URL） */
   const bookObjRef = useRef<any>(null)
-  /** 目录抽屉开关 */
-  const [tocOpen, setTocOpen] = useState(false)
   /** 目录数据（book.toc，打开后取一次） */
   const [toc, setToc] = useState<FoliateTocItem[]>([])
   /** 当前章节 href（relocate 的 tocItem.href → 目录高亮） */
   const [currentHref, setCurrentHref] = useState<string | null>(null)
+  /**
+   * 目录行页码查询函数。书籍本体（toc/pageList/sections）打开后才有，
+   * 所以先放一个永远返回 null 的空实现，打开完成后再换成真正的闭包。
+   */
+  const [pageOf, setPageOf] = useState<(href: string) => TocPage | null>(() => () => null)
+
+  /**
+   * 全书搜索状态放在这里（不是搜索面板里）：
+   * 面板随抽屉卸载，状态放它那儿的话「关掉再打开」「点第 3 条想找第 4 条」都要重搜。
+   */
+  const search = useBookSearch(getView)
 
   // 打开书籍：组件挂载 / 书籍切换时执行
   useEffect(() => {
@@ -119,6 +137,8 @@ export default function ReaderView({ book, onBack }: Props) {
         window.addEventListener('keydown', onKey)
         view.addEventListener('load', (e: any) => {
           e.detail?.doc?.addEventListener?.('keydown', onKey)
+          // 深色外观：把样式注入本章文档（setStyles 会记住，换章自动复用）
+          applyReaderTheme(view.renderer)
         })
 
         // 进度恢复：有记录 → 跳到全书比例位置；新书 → 从头
@@ -132,6 +152,27 @@ export default function ReaderView({ book, onBack }: Props) {
         }
         // 取目录：EPUB/CBZ/TXT 的 book 对象都实现了 foliate 的 toc 接口
         if (!cancelled) setToc(view.book?.toc ?? [])
+
+        // 目录页码：书自带 pageList（出版社真实页码）优先，否则按全书体量估页数，
+        // 再用 foliate 的章节起始比例换算。EPUB 的 size 是未压缩字节数，
+        // TXT 的 size 是字符数 —— 单位不同，估算分母也不一样。
+        const totalSize: number = (view.book?.sections ?? [])
+          .reduce((sum: number, section: any) => sum + (section?.size ?? 0), 0)
+        const totalPages = estimateTotalPages(totalSize, format === 'txt' ? 'chars' : 'bytes')
+        const fractions: number[] = view.getSectionFractions?.() ?? []
+        const realPages = buildPageListIndex(view.book?.pageList)
+        if (!cancelled) {
+          setPageOf(() => (href: string) => {
+            const real = realPages.get(baseHref(href))
+            if (real != null) return { page: String(real), estimated: false }
+            const index = view.book?.resolveHref?.(href)?.index
+            if (typeof index !== 'number' || index < 0) return null
+            const start = fractions[index]
+            if (typeof start !== 'number') return null
+            return { page: String(pageOfFraction(start, totalPages)), estimated: true }
+          })
+        }
+
         if (!cancelled) {
           setReady(true)
           // 焦点移入书页容器：屏幕阅读器能感知进入阅读视图，
@@ -148,6 +189,17 @@ export default function ReaderView({ book, onBack }: Props) {
     return () => {
       cancelled = true
       window.removeEventListener('keydown', onKey)
+      // 退出阅读（按钮 / Esc / 菜单「返回书架」任何路径）都补写最后一次进度：
+      // 节流可能吞掉最后几页，这里用最近一次 relocate 快照无条件落盘
+      const snapshot = lastDetailRef.current
+      if (snapshot) {
+        saveProgress(book.hash, {
+          index: snapshot.index,
+          fraction: snapshot.fraction,
+          overall: snapshot.overall,
+          updatedAt: Date.now(),
+        })
+      }
       try {
         // TXT 的 book 对象带有 dispose（revoke 全部章节 blob URL）——
         // 放在 close 之前，确保渲染器持有过的 URL 都被释放
@@ -162,51 +214,73 @@ export default function ReaderView({ book, onBack }: Props) {
     }
   }, [book.id])
 
-  // 目录抽屉：Esc 关闭（焦点在抽屉内或书页上都生效）
+  /** 关闭抽屉并把焦点还给书页（× / 蒙层 / Esc / 跳转后都走这里） */
+  const closeDrawer = useCallback(() => {
+    onTocOpenChange(false)
+    containerRef.current?.focus()
+  }, [onTocOpenChange])
+
+  // Esc：目录开着先关目录，否则返回书架（焦点在抽屉内或书页上都生效）
   useEffect(() => {
-    if (!tocOpen) return
     const onEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        setTocOpen(false)
-        containerRef.current?.focus()
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      if (tocOpen) {
+        closeDrawer()
+      } else {
+        onBack()
       }
     }
     window.addEventListener('keydown', onEsc, true)
     return () => window.removeEventListener('keydown', onEsc, true)
-  }, [tocOpen])
+  }, [tocOpen, closeDrawer, onBack])
 
-  /** 目录跳转：关抽屉并把焦点还给书页 */
+  /** 目录项跳转：goTo(href) 后关抽屉 */
   const handleNavigate = useCallback(
     (href: string) => {
       void viewRef.current?.goTo(href)
-      setTocOpen(false)
-      containerRef.current?.focus()
+      closeDrawer()
     },
-    [],
+    [closeDrawer],
   )
 
-  /** 返回书架：先把当前进度补写一次再退出（退出不丢进度） */
-  const handleBack = useCallback(() => {
-    // 节流可能吞掉最后几页的进度：用最近一次 relocate 快照无条件补写
-    const snapshot = lastDetailRef.current
-    if (snapshot) {
-      saveProgress(book.hash, {
-        index: snapshot.index,
-        fraction: snapshot.fraction,
-        overall: snapshot.overall,
-        updatedAt: Date.now(),
-      })
+  /** 搜索结果跳转：goTo(cfi) 后关抽屉（正文里仍保留搜索高亮，底部胶囊可继续翻） */
+  const handlePickHit = useCallback(
+    (index: number) => {
+      search.pick(index)
+      closeDrawer()
+    },
+    [search.pick, closeDrawer],
+  )
+
+  /** ⌘G / ⇧⌘G：跳到下一条 / 上一条搜索结果（关掉抽屉之后仍然可用） */
+  useEffect(() => {
+    const onFindKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'g') return
+      if (!search.query.trim()) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.shiftKey) search.prev()
+      else search.next()
     }
-    onBack()
-  }, [book.hash, onBack])
+    window.addEventListener('keydown', onFindKey, true)
+    return () => window.removeEventListener('keydown', onFindKey, true)
+  }, [search.query, search.prev, search.next])
 
   return (
     <div className={`reader ${ready ? 'ready' : ''}`}>
-      {/* 顶部细条工具栏 */}
-      <header className="reader-bar">
-        <button className="tool-btn" title="返回书架" onClick={handleBack}>
+      {/*
+       * 顶部工具栏：阅读视图里它顶到窗口上沿（App 标题栏不渲染），
+       * 左侧交通灯占位与书架标题栏一致，空白处仍可拖动窗口。
+       */}
+      <header className="reader-bar" data-tauri-drag-region>
+        <div className="traffic-lights" data-tauri-drag-region aria-hidden="true">
+          <span className="dot close" />
+          <span className="dot minimize" />
+          <span className="dot maximize" />
+        </div>
+        <button className="tool-btn" title="返回书架 (Esc)" aria-label="返回书架" onClick={onBack}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M15 5l-7 7 7 7" />
@@ -214,11 +288,11 @@ export default function ReaderView({ book, onBack }: Props) {
         </button>
         <button
           className={`tool-btn ${tocOpen ? 'active' : ''}`}
-          title="目录"
+          title="目录 (⌘⇧T)"
           aria-label="目录"
           aria-expanded={tocOpen}
           disabled={!toc.length}
-          onClick={() => setTocOpen(open => !open)}
+          onClick={() => onTocOpenChange(!tocOpen)}
         >
           <Icon name="toc" />
         </button>
@@ -229,23 +303,29 @@ export default function ReaderView({ book, onBack }: Props) {
       {/* 书页渲染区：foliate-view 挂载点（tabable，便于焦点管理） */}
       <div className="reader-stage" ref={containerRef} tabIndex={-1} />
 
-      {/* 目录抽屉：蒙层 + 左侧抽屉（对齐 foliate demo 的 side-bar 交互） */}
+      {/* 搜索结果导航：抽屉关掉之后，接着看下一条命中（⌘G / ⇧⌘G 同效） */}
+      {search.query.trim() !== '' && (
+        <SearchNav
+          index={search.activeIndex + 1}
+          total={search.hits.length}
+          searching={search.phase === 'searching'}
+          onPrev={search.prev}
+          onNext={search.next}
+          onClose={search.clear}
+        />
+      )}
+
+      {/* 阅读导航抽屉：顶部三图标胶囊（搜本书 / 目录 / AI 大纲） */}
       {tocOpen && (
-        <div className="toc-overlay">
-          <div className="toc-dimming" onClick={() => setTocOpen(false)} aria-hidden="true" />
-          <aside className="toc-drawer" role="dialog" aria-label="目录">
-            <div className="toc-drawer-title">
-              <span>目录</span>
-              <button className="tool-btn" title="关闭目录" aria-label="关闭目录" onClick={() => setTocOpen(false)}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                  strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-                  <path d="M6 6l12 12M18 6L6 18" />
-                </svg>
-              </button>
-            </div>
-            <TocView toc={toc} currentHref={currentHref} onNavigate={handleNavigate} />
-          </aside>
-        </div>
+        <ReaderDrawer
+          toc={toc}
+          currentHref={currentHref}
+          pageOf={pageOf}
+          onNavigate={handleNavigate}
+          onPickHit={handlePickHit}
+          search={search}
+          onClose={closeDrawer}
+        />
       )}
 
       {/* 打开中的遮罩（淡入完成前） */}

@@ -14,11 +14,25 @@ export type IconName =
   | 'settings'
   | 'plus'
   | 'search'
-  | 'sun'
-  | 'moon'
-  | 'laptop'
   | 'sidebar'
   | 'toc'
+  /** 选择模式操作条 */
+  | 'trash'
+  | 'folder'
+  | 'pin'
+  | 'pinOff'
+  | 'close'
+  | 'check'
+  /** 卡片右上角「更多」（书籍信息） */
+  | 'more'
+  /** 阅读抽屉：AI 大纲 */
+  | 'ai'
+  /** 目录快速定位：回到顶部 / 去底部 / 回到当前 */
+  | 'arrowTop'
+  | 'arrowBottom'
+  | 'locate'
+  /** 目录折叠箭头（指向右，展开时旋转 90°） */
+  | 'chevron'
 
 const iconPaths: Record<IconName, ReactNode> = {
   books: (
@@ -54,19 +68,6 @@ const iconPaths: Record<IconName, ReactNode> = {
       <path d="m20 20-3.5-3.5" />
     </>
   ),
-  sun: (
-    <>
-      <circle cx="12" cy="12" r="4" />
-      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-    </>
-  ),
-  moon: <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />,
-  laptop: (
-    <>
-      <rect x="4" y="5" width="16" height="11" rx="1.5" />
-      <path d="M2 19h20" />
-    </>
-  ),
   /** 侧边栏切换图标：外框 + 左侧竖条分隔线 */
   sidebar: (
     <>
@@ -80,17 +81,103 @@ const iconPaths: Record<IconName, ReactNode> = {
       <path d="M4 6h16M4 12h11M4 18h13" />
     </>
   ),
+  /** 移出书架 */
+  trash: (
+    <>
+      <path d="M4 7h16" />
+      <path d="M9 7V4.5h6V7" />
+      <path d="M6.5 7l.8 12.5h9.4L17.5 7" />
+      <path d="M10 11v5M14 11v5" />
+    </>
+  ),
+  /** 分组 / 收藏夹 */
+  folder: (
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+  ),
+  /** 置顶（图钉） */
+  pin: (
+    <>
+      <path d="M12 17v5" />
+      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+    </>
+  ),
+  /** 取消置顶（图钉 + 斜线） */
+  pinOff: (
+    <>
+      <path d="M12 17v5" />
+      <path d="M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89" />
+      <path d="m2 2 20 20" />
+      <path d="M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11" />
+    </>
+  ),
+  /** 关闭 / 取消 */
+  close: <path d="M6 6l12 12M18 6 6 18" />,
+  /** 选中对勾 */
+  check: <path d="M5 12.5 9.5 17 19 7" />,
+  /** 更多操作：横向三点 */
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+      <circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /** AI：一大一小两颗四角星 */
+  ai: (
+    <>
+      <path d="M10.5 4 12.2 8.8 17 10.5 12.2 12.2 10.5 17 8.8 12.2 4 10.5 8.8 8.8z" />
+      <path d="M17.5 14.5l.75 1.95 1.95.75-1.95.75-.75 1.95-.75-1.95-1.95-.75 1.95-.75z" />
+    </>
+  ),
+  /** 回到顶部：箭头 + 顶线 */
+  arrowTop: (
+    <>
+      <path d="M12 19V8" />
+      <path d="m7.5 12.5 4.5-4.5 4.5 4.5" />
+      <path d="M5 4.5h14" />
+    </>
+  ),
+  /** 去底部：箭头 + 底线 */
+  arrowBottom: (
+    <>
+      <path d="M12 5v11" />
+      <path d="m7.5 11.5 4.5 4.5 4.5-4.5" />
+      <path d="M5 19.5h14" />
+    </>
+  ),
+  /** 回到当前位置：准星 */
+  locate: (
+    <>
+      <circle cx="12" cy="12" r="5" />
+      <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
+      <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /** 折叠箭头：指向右（展开态由 CSS 旋转 90°） */
+  chevron: <path d="M9.5 6 15.5 12 9.5 18" />,
 }
 
-export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
+export function Icon({
+  name,
+  size = 18,
+  className,
+  strokeWidth = 1.6,
+}: {
+  name: IconName
+  size?: number
+  /** 额外 class（例如导航胶囊里的方向翻转） */
+  className?: string
+  strokeWidth?: number
+}) {
   return (
     <svg
+      className={className}
       width={size}
       height={size}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.6"
+      strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

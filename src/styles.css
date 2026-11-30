@@ -18,10 +18,22 @@
 
   --space: 8px;
   --radius: 8px;
+
+  /*
+   * 窗口顶部 chrome 的几何基准（与 tauri.conf.json 的 trafficLightPosition 联动）：
+   *   --titlebar-height: 标题栏高度；交通灯垂直居中于此（y = (52-14)/2 + 9 = 28）。
+   *   --traffic-gutter:  窗口左边缘 → 标题栏第一项内容的距离。
+   *                      原生交通灯组：close 左边缘 x=9，三颗按钮间距 23，
+   *                      zoom 右边缘 ≈ 69；再留 11px 间距 → 80。
+   * 改交通灯位置/尺寸时这里与 tauri.conf.json 一起改。
+   */
+  --titlebar-height: 52px;
+  --traffic-gutter: 80px;
 }
 
+/* 外观完全跟随系统（不再提供应用内主题切换） */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root {
     --bg-window: #1d1d1f;
     --bg-sidebar: rgba(38, 38, 40, 0.82);
     --bg-content: #1d1d1f;
@@ -35,20 +47,6 @@
     /* 右键菜单毛玻璃底色（暗色） */
     --menu-bg: rgba(44, 44, 46, 0.82);
   }
-}
-
-:root[data-theme="dark"] {
-  --bg-window: #1d1d1f;
-  --bg-sidebar: rgba(38, 38, 40, 0.82);
-  --bg-content: #1d1d1f;
-  --bg-titlebar: rgba(38, 38, 40, 0.85);
-  --bg-hover: rgba(255, 255, 255, 0.08);
-  --bg-active: rgba(255, 255, 255, 0.14);
-  --text-primary: #f5f5f7;
-  --text-secondary: #98989d;
-  --accent: #0a84ff;
-  --separator: rgba(255, 255, 255, 0.12);
-  --menu-bg: rgba(44, 44, 46, 0.82);
 }
 
 * {
@@ -89,8 +87,9 @@ button {
 .titlebar {
   display: flex;
   align-items: center;
-  height: 52px;
-  padding: 0 calc(var(--space) * 2);
+  height: var(--titlebar-height);
+  /* 左侧留白由 .traffic-lights 自己占（从窗口左边缘算起） */
+  padding: 0 calc(var(--space) * 2) 0 0;
   background: var(--bg-titlebar);
   backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
@@ -99,10 +98,17 @@ button {
   position: relative;
 }
 
+/*
+ * 交通灯占位：宽度 = 第一项内容的起始位置（--traffic-gutter）。
+ * 原生窗口里这三颗点被隐藏，真正的位置由 tauri.conf.json 的
+ * trafficLightPosition 决定；这里只负责占位与浏览器预览的视觉模拟。
+ */
 .traffic-lights {
   display: flex;
-  gap: 8px;
-  width: 104px;
+  align-items: center;
+  gap: 11px;
+  width: var(--traffic-gutter);
+  padding-left: 9px;
   flex-shrink: 0;
 }
 
@@ -120,16 +126,6 @@ button {
 /* 原生 macOS 窗口使用系统交通灯，隐藏 Web 版模拟的点，保留左侧占位 */
 html.tauri .traffic-lights {
   visibility: hidden;
-}
-
-.titlebar-title {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  pointer-events: none;
 }
 
 .toolbar {
@@ -158,13 +154,8 @@ html.tauri .traffic-lights {
 
 .tool-btn:hover { background: var(--bg-hover); }
 .tool-btn:active { background: var(--bg-active); }
-
-.toolbar-separator {
-  width: 1px;
-  height: 20px;
-  background: var(--separator);
-  margin: 0 4px;
-}
+/* 开关类按钮（侧边栏 / 目录）的开启态：常驻浅底，和 hover 拉开层次 */
+.tool-btn.active { background: var(--bg-active); }
 
 /* Workspace */
 .workspace {
@@ -255,6 +246,10 @@ html.tauri .traffic-lights {
   gap: 6px;
   cursor: pointer;
   min-width: 0;
+  /* 长按选择：禁用文本选择，避免按住时选中书名文字 */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .book-cover {
@@ -292,65 +287,177 @@ html.tauri .traffic-lights {
   background: linear-gradient(160deg, var(--bg-hover), var(--bg-active));
 }
 
-/* 悬停时浮现的删除按钮 */
-.book-delete {
+/* 选中状态：封面描蓝边 + 右下角蓝色圆形 √ */
+.book-card.selected .book-cover {
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 2px 6px rgba(0, 0, 0, 0.16),
+    0 8px 20px rgba(0, 0, 0, 0.12);
+}
+
+/* 按下时的轻微缩放：长按判定期间给一点触觉反馈（不改变布局） */
+.book-card:active .book-cover {
+  transform: translateY(-2px) scale(0.985);
+}
+
+.book-check {
   position: absolute;
-  top: 6px;
   right: 6px;
+  bottom: 6px;
   width: 22px;
   height: 22px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: 15px;
-  line-height: 1;
   color: #fff;
-  background: rgba(0, 0, 0, 0.55);
-  opacity: 0;
-  transition: opacity 120ms ease;
+  background: var(--accent);
+  /* 白色内描边：深色封面上也能看清边界 */
+  box-shadow:
+    0 0 0 1.5px rgba(255, 255, 255, 0.9),
+    0 1px 4px rgba(0, 0, 0, 0.3);
+  animation: book-check-in 140ms ease;
 }
 
-.book-card:hover .book-delete { opacity: 1; }
-.book-delete:hover { background: rgba(0, 0, 0, 0.75); }
+@keyframes book-check-in {
+  from { transform: scale(0.6); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
 
-/* 书名行：书名 + 右对齐的阅读进度 */
-.book-title-row {
+/* 置顶标记：封面左上角的小图钉（右上角留给 hover 浮现的「⋯」） */
+.book-pin {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+
+/* hover 浮现的「⋯」：打开书籍信息面板。
+   隐藏时 pointer-events: none，避免 invisible 按钮拦截卡片点击 */
+.book-more {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease, background 120ms ease;
+}
+
+.book-card:hover .book-more,
+.book-card:focus-within .book-more {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.book-more:hover { background: rgba(0, 0, 0, 0.7); }
+
+/*
+ * 文本区固定两行：书名（单行省略）在上，阅读进度在下。
+ * 对齐 Readest 书架网格的做法，作者不在卡片上展示。
+ */
+.book-meta {
   display: flex;
-  align-items: flex-start;
-  gap: 6px;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
 }
 
 .book-title {
   font-size: 13px;
-  font-weight: 500;
-  /* 超过两行省略 */
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
   overflow: hidden;
-  flex: 1;
-  min-width: 0;
+  text-overflow: ellipsis;
 }
 
-/* 右对齐的阅读百分比（等宽数字避免跳动） */
+/* 阅读百分比（等宽数字避免跳动）；未读时留空占位，保持卡片等高 */
 .book-progress {
-  flex-shrink: 0;
+  min-height: 16px;
   font-size: 11px;
   line-height: 16px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
-.book-author {
-  font-size: 11px;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.book-check svg {
+  /* 选中对勾比常规图标略粗，小尺寸下更挺 */
+  stroke-width: 2.4;
 }
 
-/* 拖拽导入的全屏蒙层 */
+/* 选择模式操作条：底部居中的胶囊（毛玻璃 + 圆角） */
+.selection-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 180;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 8px;
+  border-radius: 999px;
+  background: var(--menu-bg);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid var(--separator);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.24);
+  animation: selection-bar-in 180ms ease;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 胶囊内按钮统一：图标在上，文字在下（约定，勿改成横排） */
+.selection-action {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 52px;
+  padding: 0 18px;
+  border-radius: 14px;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--text-primary);
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.selection-action:hover { background: var(--bg-hover); }
+.selection-action:active { background: var(--bg-active); }
+
+/* 移出是破坏性操作：只让文字/图标变红，不做整块红底 */
+.selection-action.danger { color: #d70015; }
+.selection-action.danger:hover { background: rgba(255, 59, 48, 0.14); }
+
+@media (prefers-color-scheme: dark) {
+  .selection-action.danger { color: #ff6961; }
+}
+
+@keyframes selection-bar-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(8px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+
 .drop-overlay {
   position: fixed;
   inset: 0;
@@ -397,8 +504,12 @@ html.tauri .traffic-lights {
   animation: toast-in 200ms ease;
 }
 
-/* toast 里的撤销按钮（HIG：文字按钮，蓝色） */
-.toast-action {
+/* 选择模式操作条出现时，toast 抬到胶囊上方，避免两者重叠 */
+.app:has(.selection-bar) .toast {
+  bottom: 104px;
+}
+
+/* toast 里的撤销按钮（HIG：文字按钮，蓝色） */.toast-action {
   color: #7cc1ff;
   font-size: 13px;
   font-weight: 500;
@@ -450,6 +561,163 @@ html.tauri .traffic-lights {
   to { opacity: 1; transform: translate(6px, 6px) scale(1); }
 }
 
+/* ===== 书籍信息面板（居中模态，参考 Readest BookDetailModal）
+
+   布局：左大封面 + 右书名/作者 → 标签值信息行 → 细分隔线 → 动作按钮。
+   值一律右对齐且允许换行（overflow-wrap: anywhere），
+   长文件名/指纹靠换行消化，不截断也不撑破面板。 */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  animation: modal-fade 140ms ease;
+}
+
+.book-info {
+  position: relative;
+  width: 400px;
+  max-width: 100%;
+  max-height: min(84vh, 640px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 22px;
+  border-radius: 18px;
+  background: var(--menu-bg);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid var(--separator);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.32);
+  animation: modal-pop 160ms ease;
+  outline: none;
+}
+
+.book-info-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  color: var(--text-secondary);
+}
+
+.book-info-close:hover { background: var(--bg-hover); color: var(--text-primary); }
+.book-info-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.book-info-head {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  padding-right: 30px;
+}
+
+.book-info-cover {
+  position: relative;
+  width: 100px;
+  height: 150px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg-hover);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.05);
+}
+
+.book-info-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.book-info-cover-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 40px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: linear-gradient(160deg, var(--bg-active), var(--bg-hover));
+}
+
+.book-info-heading {
+  min-width: 0;
+  /* 书名最多三行，作者固定贴在标题下 */
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.book-info-title {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.book-info-author {
+  font-size: 13px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* 一行 3 项：标签在上、值在下。每列 minmax(0,1fr) 固定，
+   否则隐式 auto 轨道会按最长值的 max-content 撑开，把面板顶出横向滚动条。
+   文件名这类长值用 .wide 跨 2 列（正好接在「阅读进度」后面，不留下空格）。 */
+.book-info-rows {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 10px;
+}
+
+.book-info-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+  min-width: 0;
+}
+
+.book-info-row.wide { grid-column: span 2; }
+
+/* 长文件名最多两行，超出用省略号（悬停有完整 title），面板不会被一条文件名拉得很高 */
+.book-info-row.wide .book-info-value {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.book-info-label {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.book-info-value {
+  color: var(--text-primary);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@keyframes modal-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modal-pop {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+
 .empty-state {
   margin: auto;
   text-align: center;
@@ -480,6 +748,18 @@ html.tauri .traffic-lights {
   color: var(--text-secondary);
 }
 
+/* 空态里的快捷键提示（图标精简后，⌘O 是主要可发现入口） */
+.empty-state kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--separator);
+  background: var(--bg-hover);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
 /* ===== 阅读视图 ===== */
 .reader {
   display: flex;
@@ -492,20 +772,23 @@ html.tauri .traffic-lights {
 /* 书打开完成后淡入，避免闪白 */
 .reader.ready { opacity: 1; }
 
-/* 顶部细条工具栏 */
+/* 顶部工具栏：阅读视图里它就是窗口标题栏（App 标题栏此时不渲染），
+   高度与左侧留白与书架标题栏一致，交通灯正好落在它里面 */
 .reader-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  height: 44px;
-  padding: 0 calc(var(--space) * 2);
-  padding-left: 108px; /* 给 macOS 原生交通灯让位 */
+  gap: 4px;
+  height: var(--titlebar-height);
+  padding: 0 calc(var(--space) * 2) 0 0;
   border-bottom: 1px solid var(--separator);
   background: var(--bg-titlebar);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
   flex-shrink: 0;
 }
 
 .reader-title {
+  margin-left: 8px;
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
@@ -532,6 +815,14 @@ html.tauri .traffic-lights {
   display: block;
   width: 100%;
   height: 100%;
+}
+
+/* 页边底色：foliate 会把「书自己的背景色」写进 shadow 里的 #background(part=filter)，
+   深色时强制成窗口底色，否则翻页间隙、页边会露出白边（正文本身由 core/readerTheme 注入） */
+@media (prefers-color-scheme: dark) {
+  foliate-paginator::part(filter) {
+    background: #1d1d1f !important;
+  }
 }
 
 /* 打开中的遮罩 */
@@ -586,23 +877,70 @@ html.tauri .traffic-lights {
   to { transform: translateX(0); }
 }
 
-.toc-drawer-title {
+/* 抽屉顶部：三图标胶囊（搜本书 / 目录 / AI 大纲）+ 关闭按钮 */
+.toc-drawer-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  height: 52px;
-  /* 左侧留出 macOS 原生交通灯的位置（与 .reader-bar 一致） */
-  padding: 0 12px 0 108px;
+  gap: 8px;
+  /* 抽屉是 fixed 覆盖整个窗口，顶部行与标题栏等高、左边距同源 */
+  height: var(--titlebar-height);
+  padding: 0 calc(var(--space) * 2) 0 var(--traffic-gutter);
   border-bottom: 1px solid var(--separator);
-  font-size: 15px;
-  font-weight: 600;
   flex-shrink: 0;
 }
+
+.toc-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--bg-hover);
+}
+
+/* 标签统一「图标在上、文字在下」（与选择操作条同一约定，禁止改回横排） */
+.toc-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--text-secondary);
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.toc-tab:hover { color: var(--text-primary); }
+
+.toc-tab.active {
+  background: var(--bg-content);
+  color: var(--accent);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.toc-drawer-head .tool-btn { margin-left: auto; }
+
+/* 每个标签页都是一个纵向 flex 容器，占满抽屉剩余高度 */
+.toc-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* display:flex 会盖掉 hidden 属性的默认样式，这里显式兜底 */
+.toc-pane[hidden] { display: none; }
 
 .toc-list {
   flex: 1;
   min-height: 0;
   outline: none;
+  /* 底部留白：给浮在下方居中的快速定位胶囊让位。
+     只给列表末尾加 Footer 不够 —— 滚到中间时最后一行照样被压住，
+     所以直接缩小滚动区高度（Virtuoso 的滚动容器是 100% 内容盒）。 */
+  padding-bottom: 60px;
 }
 
 .toc-list:focus-visible {
@@ -613,7 +951,7 @@ html.tauri .traffic-lights {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: 38px;
   padding-right: 14px;
   font-size: 13px;
   color: var(--text-primary);
@@ -627,24 +965,326 @@ html.tauri .traffic-lights {
 .toc-row.focused { background: var(--bg-active); }
 .toc-row.current { color: var(--accent); font-weight: 600; }
 
+/* 折叠箭头：26px 点击区 + 18px 箭头（原来是 10px 的 ▾ 字符，又小又难点中）*/
 .toc-expander {
-  width: 12px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-left: -4px;
+  border-radius: 7px;
   flex-shrink: 0;
-  font-size: 10px;
   color: var(--text-secondary);
-  text-align: center;
+  transition: transform 140ms ease, color 120ms ease, background 120ms ease;
+}
+
+.toc-expander.open { transform: rotate(90deg); }
+.toc-row:hover .toc-expander { color: var(--text-primary); }
+.toc-expander:hover { background: var(--bg-active); }
+.toc-row.current .toc-expander { color: var(--accent); }
+
+/* 叶子节点的对齐占位：和箭头同宽，保证同层标签左边缘齐平 */
+.toc-expander-spacer {
+  width: 26px;
+  height: 26px;
+  margin-left: -4px;
+  flex-shrink: 0;
 }
 
 .toc-label {
+  flex: 1 1 auto;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+/* 目录行右侧页码（微信读书式）：等宽数字，滚动时不抖动 */
+.toc-page {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-left: 8px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.toc-row.current .toc-page { color: var(--accent); }
+
+/* 估算页码：前置 ~ 且整体偏淡，和书籍自带的真实页码区分开 */
+.toc-page.estimated { opacity: 0.85; }
+
+/* 与上一行同页：再淡一档，避免「169 169 169」看着像坏了 */
+.toc-page.same { opacity: 0.4; }
+
+/* 列表 + 浮层胶囊的定位容器 */
+.toc-pane-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* 长目录的「跳到第 N 章」输入（短目录不显示，直接滚更快） */
+.toc-jump-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 14px 2px;
+  padding: 0 10px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--bg-hover);
+  flex-shrink: 0;
+}
+
+.toc-jump-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+}
+
+.toc-jump-field input::placeholder { color: var(--text-secondary); }
+
+.toc-jump-field.miss { box-shadow: inset 0 0 0 1px rgba(255, 69, 58, 0.5); }
+
+.toc-jump-miss {
+  font-size: 10px;
+  color: #ff453a;
+  flex-shrink: 0;
+}
+
+/* 列表末尾留一点呼吸空间（遮挡问题已由 .toc-list 的 padding-bottom 解决） */
+.toc-list-footer { height: 8px; }
+
+/* 底部居中的快速定位胶囊（回到顶部 / 回到当前 / 去底部） */
+.toc-jump {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--bg-content);
+  border: 1px solid var(--separator);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+  z-index: 2;
+}
+
+.toc-jump-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  color: var(--text-secondary);
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.toc-jump-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.toc-jump-btn:disabled { opacity: 0.35; }
+
 .toc-empty {
   padding: 24px 20px;
   color: var(--text-secondary);
   font-size: 13px;
+}
+
+/* ---- 搜本书 ---- */
+.search-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 12px 14px 8px;
+  padding: 0 10px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.search-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  outline: none;
+  /* 去掉 Safari 原生 search 装饰，尺寸与普通输入框一致 */
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.search-clear {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.search-clear:hover {
+  background: var(--bg-active);
+  color: var(--text-primary);
+}
+
+.search-status {
+  padding: 0 16px 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.search-results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 16px;
+}
+
+.search-group-title {
+  padding: 10px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.search-hit {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 6px;
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-hit:hover { background: var(--bg-hover); }
+
+.search-hit mark {
+  background: rgba(0, 113, 227, 0.18);
+  color: inherit;
+  border-radius: 2px;
+}
+
+.search-hit.active {
+  background: var(--bg-active);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* ---- 搜索结果导航胶囊（抽屉关掉后仍可用） ---- */
+.search-nav {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: var(--menu-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--separator);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.18);
+  z-index: 5;
+}
+
+.search-nav-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  color: var(--text-primary);
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.search-nav-btn:hover { background: var(--bg-hover); }
+.search-nav-btn:disabled { opacity: 0.3; }
+
+/* 上一条：把右箭头水平翻转成左箭头 */
+.flip-x { transform: scaleX(-1); }
+
+.search-nav-count {
+  min-width: 58px;
+  padding: 0 2px;
+  text-align: center;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.search-nav-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--separator);
+}
+
+/* ---- AI 大纲（占位） ---- */
+.ai-outline {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px 28px 64px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.ai-outline-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--bg-hover);
+  color: var(--accent);
+  margin-bottom: 2px;
+}
+
+.ai-outline-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ai-outline-desc {
+  font-size: 12px;
+  line-height: 1.6;
+  max-width: 220px;
 }
 
 /* 根级错误边界页 */
