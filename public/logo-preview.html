@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>oread logo 候选</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 32px;
+    font: 13px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    background: #f5f5f7; color: #1d1d1f;
+  }
+  h1 { font-size: 17px; margin: 0 0 6px; }
+  .lead { margin: 0 0 24px; color: #6e6e73; font-size: 12px; }
+  .grid { display: flex; flex-wrap: wrap; gap: 28px; }
+  .card { width: 300px; }
+  .card h2 { font-size: 13px; font-weight: 600; margin: 0 0 10px; }
+  .card.pick h2 { color: #7A2FA8; }
+  .badge {
+    display: inline-block; margin-left: 6px; padding: 1px 6px;
+    font-size: 10px; font-weight: 500; border-radius: 999px;
+    background: #7A2FA8; color: #fff; vertical-align: 1px;
+  }
+  .stage {
+    width: 300px; height: 300px;
+    display: grid; place-items: center;
+    background: #fff; border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.1);
+  }
+  .stage img { width: 260px; height: 260px; display: block; }
+  .ladder {
+    display: flex; align-items: flex-end; gap: 14px;
+    margin-top: 12px; padding: 12px;
+    background: #fff; border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.1);
+  }
+  .ladder figure { margin: 0; text-align: center; }
+  .ladder figcaption { font-size: 10px; color: #86868b; margin-top: 5px; }
+  .ladder img { display: block; margin: 0 auto; image-rendering: auto; }
+  .s16 { width: 16px; height: 16px; }
+  .s32 { width: 32px; height: 32px; }
+  .s64 { width: 64px; height: 64px; }
+  .s128 { width: 128px; height: 128px; }
+
+  /* 完整版（书 + 之乎者也）单独一排，只在大尺寸展示 */
+  .lockup {
+    margin-top: 32px; padding: 20px;
+    background: #fff; border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.1);
+    display: flex; align-items: center; gap: 28px; flex-wrap: wrap;
+  }
+  .lockup img { width: 220px; height: 220px; display: block; }
+  .lockup .note { max-width: 380px; font-size: 12px; color: #6e6e73; }
+  .lockup .note b { color: #1d1d1f; }
+</style>
+</head>
+<body>
+  <h1>oread logo 候选</h1>
+  <p class="lead">E 是按你的手绘图改的；A–D 是我另外提的方向。每个都带 16 / 32 / 64 / 128px 阶梯 —— 16px 才是真正的考验。</p>
+  <div class="grid" id="grid"></div>
+
+  <div class="lockup">
+    <img src="logo-e-lockup.svg" alt="E 完整版：书 + 之乎者也" />
+    <div class="note">
+      <b>E 完整版（书 + 之乎者也）</b><br />
+      你原稿里的四个字完整保留：<b>小-大-大-小、高-低-低-高</b> 的呼吸感没动。<br /><br />
+      但它不适合做图标 —— 1024 画布里每个字约 100px，缩到 32px 图标只剩 3px 宽，
+      四个字会糊成四个灰点。所以图标版（上图 E）只留书，带字的版本用在启动图、
+      关于页这些大尺寸场合。
+    </div>
+  </div>
+
+  <script>
+    const icons = [
+      { id: 'e', name: 'E · 你的手绘（微微改）', file: 'logo-e.svg', pick: true },
+      { id: 'a', name: 'A · 紫底白线书（我的重绘）', file: 'logo-a.svg' },
+      { id: 'b', name: 'B · 打开的书（象牙白 + 靛蓝）', file: 'logo-b.svg' },
+      { id: 'c', name: 'C · 翻起的一页（暖色渐变）', file: 'logo-c.svg' },
+      { id: 'd', name: 'D · 书架（深蓝 + 青绿）', file: 'logo-d.svg' },
+    ]
+    document.getElementById('grid').innerHTML = icons.map(icon => `
+      <div class="card${icon.pick ? ' pick' : ''}">
+        <h2>${icon.name}${icon.pick ? '<span class="badge">按你的稿</span>' : ''}</h2>
+        <div class="stage"><img src="${icon.file}" alt="${icon.name}" /></div>
+        <div class="ladder">
+          <figure><img class="s16"  src="${icon.file}" /><figcaption>16</figcaption></figure>
+          <figure><img class="s32"  src="${icon.file}" /><figcaption>32</figcaption></figure>
+          <figure><img class="s64"  src="${icon.file}" /><figcaption>64</figcaption></figure>
+          <figure><img class="s128" src="${icon.file}" /><figcaption>128</figcaption></figure>
+        </div>
+      </div>
+    `).join('')
+  </script>
+</body>
+</html>

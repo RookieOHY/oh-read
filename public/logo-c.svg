@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- C · 翻角的一页：暖色渐变底，白纸右下角折起来 -->
+  <defs>
+    <linearGradient id="cBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFC46B"/>
+      <stop offset="1" stop-color="#F0544F"/>
+    </linearGradient>
+    <clipPath id="cSquircle">
+      <rect width="1024" height="1024" rx="224" ry="224"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#cSquircle)">
+    <rect width="1024" height="1024" fill="url(#cBg)"/>
+
+    <!-- 白纸：右下角被一条 45° 直线切掉 -->
+    <path fill="#FFFFFF"
+      d="M300 212 H724 Q764 212 764 252 V628 L628 764 H300
+         Q260 764 260 724 V252 Q260 212 300 212 Z"/>
+
+    <!-- 折过来的那一角：沿切线镜像，落在纸面上，颜色略深以区分正反 -->
+    <path fill="#FFE4D2" d="M764 628 L628 764 L628 628 Z"/>
+
+    <!-- 折痕：切线本身，一条比纸略深的细线强化「折」 -->
+    <path d="M764 628 L628 764" stroke="#FFC6AC" stroke-width="14" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- B · 打开的书：象牙白底，两页靛蓝，中间 32px 的书脊缝就是负空间 -->
+  <defs>
+    <linearGradient id="bInk" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#4338CA"/>
+      <stop offset="1" stop-color="#2E2A78"/>
+    </linearGradient>
+    <clipPath id="bSquircle">
+      <rect width="1024" height="1024" rx="224" ry="224"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#bSquircle)">
+    <rect width="1024" height="1024" fill="#F4F1E8"/>
+
+    <!-- 左页：外侧圆角大（书页弧度），靠书脊一侧接近直角 -->
+    <path fill="url(#bInk)"
+      d="M236 376 Q236 320 292 320 H480 Q496 320 496 336 V688 Q496 704 480 704 H292 Q236 704 236 648 Z"/>
+    <!-- 右页：左页以 x=512 镜像 -->
+    <path fill="url(#bInk)"
+      d="M788 376 Q788 320 732 320 H544 Q528 320 528 336 V688 Q528 704 544 704 H732 Q788 704 788 648 Z"/>
+  </g>
+</svg>

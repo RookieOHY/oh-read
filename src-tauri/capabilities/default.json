@@ -1,10 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "应用默认权限：窗口基础操作（标题栏拖拽移动等）",
+  "description": "应用默认权限：窗口基础操作（标题栏拖拽移动等）+ 原生菜单栏",
   "windows": ["main"],
   "permissions": [
     "core:default",
+    "core:menu:default",
     "core:window:allow-start-dragging"
   ]
 }

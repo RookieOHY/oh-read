@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- A · 紫底白线书：修正用户的手绘稿 —— 加 squircle、粗线、几何对称、居中 -->
+  <defs>
+    <linearGradient id="aBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7C3AED"/>
+      <stop offset="1" stop-color="#4C1D95"/>
+    </linearGradient>
+    <clipPath id="aSquircle">
+      <rect x="0" y="0" width="1024" height="1024" rx="224" ry="224"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#aSquircle)">
+    <rect width="1024" height="1024" fill="url(#aBg)"/>
+
+    <!-- 打开的书：对称轮廓 + 中缝，线宽 46 @1024（16px 时仍有 0.72px） -->
+    <g fill="none" stroke="#FFFFFF" stroke-width="46"
+       stroke-linecap="round" stroke-linejoin="round">
+      <!-- 左页上边 -->
+      <path d="M244 468 C 352 412, 452 394, 512 408"/>
+      <!-- 左页下边 -->
+      <path d="M244 672 C 352 634, 452 618, 512 656"/>
+      <!-- 左页外缘 -->
+      <path d="M244 468 L 244 672"/>
+      <!-- 右页上边 -->
+      <path d="M780 468 C 672 412, 572 394, 512 408"/>
+      <!-- 右页下边 -->
+      <path d="M780 672 C 672 634, 572 618, 512 656"/>
+      <!-- 右页外缘 -->
+      <path d="M780 468 L 780 672"/>
+      <!-- 中缝书脊 -->
+      <path d="M512 408 L 512 656"/>
+    </g>
+  </g>
+</svg>

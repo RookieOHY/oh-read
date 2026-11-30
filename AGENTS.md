@@ -1,0 +1,26 @@
+# oread 开发约定
+
+阅读器：Tauri v2 + React + foliate-js。约束优先级：**内存优先 > 打开速度 > 视觉打磨**。
+
+## UI 约定（长期有效，改动时不要违反）
+
+- **图标在上、文本在下**：胶囊/操作条里的按钮统一竖排（图标上、文字下），不要改成「图标左、文字右」的横排。
+  当前实现见 `src/styles.css` 的 `.selection-action`（`flex-direction: column`）。
+- Apple HIG：跟随系统明暗（`prefers-color-scheme`），不提供应用内主题切换。
+- 书架卡片文本区固定两行：书名（单行省略）+ 阅读百分比；**不展示作者**。
+- 卡片不用 hover × 删除：长按进入选择模式（封面右下角蓝色圆形 √），底部居中胶囊操作条承载「移出 / 分组 / 置顶（取消置顶）/ 取消」。
+- 卡片 hover 右上角浮现「⋯」→ 书籍信息模态（`Library/BookInfoModal.tsx`，参考 Readest BookDetailModal）：格式/大小/导入时间/进度/文件名/指纹 + 打开/置顶/移出。置顶图钉放封面**左上角**，右上角留给「⋯」；隐藏态的浮现按钮必须 `pointer-events: none`，否则会拦截卡片点击。
+- 标题栏交通灯由原生 `trafficLightPosition` 垂直居中，左侧留白用 `--traffic-gutter`，不要写死像素。
+- **命令的家是原生菜单栏**（`src/services/appMenu.ts`），标题栏只留高频入口：书架＝侧边栏切换 + 添加；阅读视图不渲染 App 标题栏，由 `reader-bar` 顶到窗口上沿承载交通灯。
+- 快捷键：⌘O 导入、⌘\ 侧边栏、⌘⇧T 目录、Esc 关目录/返回书架。原生菜单 accelerator 与 JS keydown 双通道并存，必须经 `core/shortcuts.ts` 的 `runShortcutOnce` 去重。
+- 自定义 app menu 时**必须保留「编辑」子菜单**（拷贝/粘贴/全选预定义项），否则 WKWebView 里复制/全选会失效。
+- 阅读进度补写放在 `ReaderView` 卸载 cleanup 里，保证任何退出路径（按钮/Esc/菜单）都不丢进度。
+- 阅读页正文跟随系统深色：`core/readerTheme.ts` 把样式注入 foliate 的 `renderer.setStyles()`（样式自带 `@media (prefers-color-scheme: dark)`，每章 load 时调用即可），页边底色用 `foliate-paginator::part(filter)` 兜底。这两处硬编码的 `#1d1d1f` / `#f5f5f7` 必须与 `--bg-window` / `--text-primary` 的暗色值保持一致。
+
+## 代码约定
+
+- 破坏性/有竞态的数据操作收口到 `src/services/*`（如 `deleteService`、`importService`），并配单测。
+- 轻量偏好（进度、置顶、侧栏开合）走 `localStorage`；书籍文件走 IndexedDB（`src/core/Storage.ts`）。
+- 封面 Blob 用 object URL 渲染，卸载必须 `revokeObjectURL`。
+- 提交前跑：`npm run build`、`npx vitest run`、`npx eslint src`（0 error）。
+- 不要用 `prettier --write` 全量格式化：仓库手写风格是 `arrowParens: avoid`，与 `.prettierrc` 默认值不一致。

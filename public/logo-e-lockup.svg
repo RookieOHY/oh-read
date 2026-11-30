@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!--
+    E 完整版（书 + 之乎者也）—— 用于启动图 / 关于页 / 官网等 ≥256px 的场合。
+
+    为什么图标里不放这四个字：
+      1024 画布内每个字约 100px 宽，缩到 32px 图标是 3px、16px 是 1.5px。
+      中文笔画在 3px 宽里无法成立，四个字会变成四个灰点。
+      所以图标用 logo-e.svg（只有书），这份带字的版本留给大尺寸。
+
+    注意：<text> 依赖本机字体，正式出图前需要转曲线（或直接用浏览器渲染成 PNG）。
+  -->
+  <defs>
+    <clipPath id="eSquircle">
+      <rect width="1024" height="1024" rx="224" ry="224" />
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#eSquircle)">
+    <rect width="1024" height="1024" fill="#FFFFFF" />
+
+    <!-- 书（缩小上移，给字让位） -->
+    <g transform="translate(512 404) scale(0.82) translate(-511 -405)"
+       fill="none" stroke="#7A2FA8" stroke-width="36"
+       stroke-linecap="round" stroke-linejoin="round">
+      <path d="M542 266 Q 400 292 272 308 L 176 450 Q 342 500 506 488 Z" />
+      <path d="M542 266 Q 700 296 846 352 L 804 524 Q 652 552 506 488 Z" />
+    </g>
+
+    <!-- 之乎者也：小-大-大-小、高-低-低-高，与原稿的呼吸感一致 -->
+    <g fill="#7A2FA8" text-anchor="middle"
+       font-family="Kaiti SC, STKaiti, Songti SC, STSong, serif">
+      <text x="300" y="700" font-size="66">之</text>
+      <text x="430" y="800" font-size="110">乎</text>
+      <text x="622" y="806" font-size="110">者</text>
+      <text x="752" y="712" font-size="66">也</text>
+    </g>
+  </g>
+</svg>

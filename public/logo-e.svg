@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!--
+    E · 你那份手绘的「微微改」版（图标用，不含字）
+
+    相对原稿只动了四件事：
+      1. 线宽 8 → 40（原稿在 16px 图标上只有 0.12px，等于消失）
+      2. 书脊处重合的两笔合成一笔（原稿那里两笔几乎重叠，加粗后会糊成一块）
+      3. 加圆角方形容器，整体居中并放大到画布 78% 宽
+      4. 去掉纸张四角的空白与手绘飞白（飞白在 32px 会变成脏点）
+
+    形状一笔没改：顶点击中、左右两页不对称外扩、下缘两条长弧线 ——
+    这三点是原稿最好认的地方，全部保留。
+  -->
+  <defs>
+    <clipPath id="eSquircle">
+      <rect width="1024" height="1024" rx="224" ry="224" />
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#eSquircle)">
+    <rect width="1024" height="1024" fill="#FFFFFF" />
+
+    <g transform="translate(512 512) scale(1.13) translate(-511 -405)"
+       fill="none" stroke="#7A2FA8" stroke-width="36"
+       stroke-linecap="round" stroke-linejoin="round">
+      <!-- 左页：顶点 → 左上角 → 左下角 → 长弧收到书脊底 -->
+      <path d="M542 266 Q 400 292 272 308 L 176 450 Q 342 500 506 488 Z" />
+      <!-- 右页：同一个顶点出发，右页比左页更陡、更宽（原稿的不对称） -->
+      <path d="M542 266 Q 700 296 846 352 L 804 524 Q 652 552 506 488 Z" />
+    </g>
+  </g>
+</svg>

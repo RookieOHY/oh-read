@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- D · 书架上的书：深蓝底，一排书脊，其中一本被抽出来 -->
+  <defs>
+    <linearGradient id="dBg" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#123B52"/>
+      <stop offset="1" stop-color="#08202F"/>
+    </linearGradient>
+    <clipPath id="dSquircle">
+      <rect width="1024" height="1024" rx="224" ry="224"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#dSquircle)">
+    <rect width="1024" height="1024" fill="url(#dBg)"/>
+
+    <!-- 书脊：统一落在 y=748 的搁板上，宽 78，间距 26 -->
+    <rect x="222" y="452" width="78" height="296" rx="12" fill="#2DD4BF"/>
+    <rect x="326" y="372" width="78" height="376" rx="12" fill="#A7F3D0"/>
+    <rect x="430" y="492" width="78" height="256" rx="12" fill="#5EEAD4"/>
+    <rect x="534" y="322" width="78" height="426" rx="12" fill="#2DD4BF"/>
+    <!-- 被抽出来的那本：绕搁板上的支点前倾 -->
+    <g transform="rotate(-15 686 748)">
+      <rect x="646" y="418" width="80" height="330" rx="12" fill="#A7F3D0"/>
+    </g>
+    <rect x="736" y="392" width="78" height="356" rx="12" fill="#5EEAD4"/>
+
+    <!-- 搁板：一条浅色细线，让「一排竖条」明确读成书架而不是柱状图 -->
+    <rect x="196" y="748" width="632" height="16" rx="8" fill="#0EA5A0" opacity="0.55"/>
+  </g>
+</svg>
