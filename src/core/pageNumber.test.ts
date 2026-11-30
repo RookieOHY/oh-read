@@ -8,6 +8,7 @@ import {
   CHARS_PER_PAGE,
   estimateTotalPages,
   pageOfFraction,
+  pageAtPosition,
   baseHref,
   buildPageListIndex,
 } from './pageNumber'
@@ -99,5 +100,74 @@ describe('buildPageListIndex', () => {
   it('pageList 缺失时返回空索引', () => {
     expect(buildPageListIndex(undefined).size).toBe(0)
     expect(buildPageListIndex([]).size).toBe(0)
+  })
+})
+
+describe('pageAtPosition', () => {
+  const fractions = [0, 0.2, 0.5, 1]
+
+  it('没有真实锚点时 = 目录用的同一套估算（章节开头与目录页码一致）', () => {
+    const at = pageAtPosition({
+      sectionIndex: 1,
+      fraction: 0,
+      fractions,
+      anchors: new Map(),
+      totalPages: 100,
+    })
+    expect(at).toEqual({ page: 21, total: 100 })
+    expect(at.page).toBe(pageOfFraction(fractions[1], 100))
+  })
+
+  it('章内按比例推进，不会跳到下一章', () => {
+    const at = pageAtPosition({
+      sectionIndex: 1,
+      fraction: 0.5,
+      fractions,
+      anchors: new Map(),
+      totalPages: 100,
+    })
+    // 0.2 + (0.5-0.2)*0.5 = 0.35 → floor(0.35*100)+1 = 36，仍在第 2 章的页区间里
+    expect(at.page).toBe(36)
+    expect(at.page).toBeGreaterThan(21)
+    expect(at.page).toBeLessThan(51)
+  })
+
+  it('真实锚点：两个锚点之间线性插值', () => {
+    const anchors = new Map([
+      [1, 50],
+      [2, 200],
+    ])
+    const start = pageAtPosition({ sectionIndex: 1, fraction: 0, fractions, anchors, totalPages: 400 })
+    expect(start.page).toBe(50)
+    const mid = pageAtPosition({ sectionIndex: 1, fraction: 0.5, fractions, anchors, totalPages: 400 })
+    expect(mid.page).toBe(125) // 0.2 → 0.35 是 0.2~0.5 的一半 → 50 + 0.5*(200-50)
+    const end = pageAtPosition({ sectionIndex: 2, fraction: 0, fractions, anchors, totalPages: 400 })
+    expect(end.page).toBe(200)
+  })
+
+  it('真实锚点：最后一个锚点之后按剩余体量推进，且不越过总量', () => {
+    const anchors = new Map([[2, 200]])
+    const at = pageAtPosition({ sectionIndex: 3, fraction: 0.5, fractions, anchors, totalPages: 400 })
+    expect(at.page).toBeGreaterThan(200)
+    expect(at.page).toBeLessThanOrEqual(at.total)
+  })
+
+  it('锚点之前的位置退回估算，不倒退到 0', () => {
+    const anchors = new Map([[3, 300]])
+    const at = pageAtPosition({ sectionIndex: 0, fraction: 0, fractions, anchors, totalPages: 400 })
+    expect(at.page).toBe(1)
+    expect(at.total).toBeGreaterThanOrEqual(300)
+  })
+
+  it('非法输入不会产生 NaN', () => {
+    const at = pageAtPosition({
+      sectionIndex: 1,
+      fraction: Number.NaN,
+      fractions,
+      anchors: new Map(),
+      totalPages: Number.NaN,
+    })
+    expect(Number.isFinite(at.page)).toBe(true)
+    expect(at.total).toBeGreaterThanOrEqual(1)
   })
 })

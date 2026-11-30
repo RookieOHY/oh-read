@@ -16,7 +16,15 @@ import type { FoliateTocItem } from '../../types/foliate'
 import { detectFormat } from '../../providers/epubMeta'
 import { loadProgress, saveProgress, type ReadingProgress } from '../../core/progress'
 import { applyReaderTheme } from '../../core/readerTheme'
-import { baseHref, buildPageListIndex, estimateTotalPages, pageOfFraction, type TocPage } from '../../core/pageNumber'
+import {
+  baseHref,
+  buildPageListIndex,
+  estimateTotalPages,
+  pageAtPosition,
+  pageOfFraction,
+  type PagePosition,
+  type TocPage,
+} from '../../core/pageNumber'
 import ReaderDrawer from './ReaderDrawer'
 import SearchNav from './SearchNav'
 import { useBookSearch } from './useBookSearch'
@@ -58,6 +66,47 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
    * 所以先放一个永远返回 null 的空实现，打开完成后再换成真正的闭包。
    */
   const [pageOf, setPageOf] = useState<(href: string) => TocPage | null>(() => () => null)
+
+  /**
+   * 页脚显示的当前页码（打开完成后才有数据）。
+   * 用 state 而不是直接塞进 percent：页码和百分比的更新时机不同
+   * —— 页码要等章节权重表 / 真实页码锚点就绪后才算得准。
+   */
+  const [pageNow, setPageNow] = useState<PagePosition | null>(null)
+  /**
+   * 算页码需要的三份只读数据（章节起始比例、估算总页数、真实页码锚点）。
+   * 它们在打开书籍时算一次，之后 relocate 每翻一页都要读 ——
+   * 放 ref 而不是 state，避免每页都触发一次组件重渲染。
+   */
+  const pageMetaRef = useRef<{
+    fractions: number[]
+    totalPages: number
+    anchors: Map<number, number>
+  }>({ fractions: [], totalPages: 1, anchors: new Map() })
+
+  /** 用最近一次 relocate 快照重算页脚页码（数据就绪时调用） */
+  const applyPageNow = useCallback((index: number, fraction: number) => {
+    const meta = pageMetaRef.current
+    // 数据还没就绪（relocate 可能早于打开流程完成）：open 结束后会补算一次
+    if (!meta.fractions.length) return
+    const next = pageAtPosition({
+      sectionIndex: index,
+      fraction,
+      fractions: meta.fractions,
+      anchors: meta.anchors,
+      totalPages: meta.totalPages,
+    })
+    // 数字没变就返回原对象，React 会直接跳过重渲染（翻页很频繁，内存优先）
+    setPageNow(prev =>
+      prev && prev.page === next.page && prev.total === next.total ? prev : next,
+    )
+  }, [])
+
+  /** 打开完成后用最近一次位置补一次页码 */
+  const recomputePageNow = useCallback(() => {
+    const detail = lastDetailRef.current
+    if (detail) applyPageNow(detail.index, detail.fraction)
+  }, [applyPageNow])
 
   /**
    * 全书搜索状态放在这里（不是搜索面板里）：
@@ -102,6 +151,8 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
           setPercent(Math.round(overall * 100))
           // 记录最近一次位置快照（返回书架时无条件补写）
           lastDetailRef.current = { index, fraction: fraction ?? 0, overall }
+          // 页脚页码（数据没就绪时这里直接返回，open 完成后补算）
+          applyPageNow(index, fraction ?? 0)
 
           // 节流：3 秒最多落盘一次（用内存时间戳判断，避免高频读 localStorage）；
           // 返回书架时由 handleBack 用快照补写最后一次
@@ -161,6 +212,26 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
         const totalPages = estimateTotalPages(totalSize, format === 'txt' ? 'chars' : 'bytes')
         const fractions: number[] = view.getSectionFractions?.() ?? []
         const realPages = buildPageListIndex(view.book?.pageList)
+        // 真实页码锚点：章节下标 → 起始页（只有书自带 pageList 才非空）
+        const anchors = new Map<number, number>()
+        const collectAnchors = (items: FoliateTocItem[]) => {
+          for (const item of items) {
+            const page = item.href ? realPages.get(baseHref(item.href)) : undefined
+            if (page != null) {
+              const idx = view.book?.resolveHref?.(item.href)?.index
+              if (typeof idx === 'number' && idx >= 0 && !anchors.has(idx)) {
+                anchors.set(idx, page)
+              }
+            }
+            if (item.subitems?.length) collectAnchors(item.subitems)
+          }
+        }
+        collectAnchors(view.book?.toc ?? [])
+        if (!cancelled) {
+          pageMetaRef.current = { fractions, totalPages, anchors }
+          // relocate 早于这一步发生过，页脚要按就绪后的数据补算一次
+          recomputePageNow()
+        }
         if (!cancelled) {
           setPageOf(() => (href: string) => {
             const real = realPages.get(baseHref(href))
@@ -302,6 +373,15 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
 
       {/* 书页渲染区：foliate-view 挂载点（tabable，便于焦点管理） */}
       <div className="reader-stage" ref={containerRef} tabIndex={-1} />
+
+      {/* 页脚页码：和目录行同一套算法，停在章节开头时两边数字一致 */}
+      {pageNow && (
+        <div className="reader-pagefoot">
+          {pageNow.page}
+          <span aria-hidden="true"> / </span>
+          {pageNow.total}
+        </div>
+      )}
 
       {/* 搜索结果导航：抽屉关掉之后，接着看下一条命中（⌘G / ⇧⌘G 同效） */}
       {search.query.trim() !== '' && (

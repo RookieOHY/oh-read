@@ -79,3 +79,107 @@ export function buildPageListIndex(
   }
   return index
 }
+
+/** 当前阅读位置的页码（1 起）+ 全书页数 */
+export interface PagePosition {
+  page: number
+  total: number
+}
+
+function clamp01(value: number): number {
+  if (!Number.isFinite(value)) return 0
+  return Math.min(1, Math.max(0, value))
+}
+
+/**
+ * 真实页码锚点覆盖不到的地方要给一个「看起来合理」的总页数：
+ * 最后一个锚点页码 + 按体量估算的剩余部分，且不小于体量估算值。
+ */
+function totalWithAnchors(
+  anchors: ReadonlyMap<number, number>,
+  fractions: readonly number[],
+  fallback: number,
+): number {
+  let lastSection = -1
+  let lastPage = 0
+  for (const [section, page] of anchors) {
+    if (section > lastSection) {
+      lastSection = section
+      lastPage = page
+    }
+  }
+  if (lastSection < 0) return fallback
+  const from = clamp01(fractions[lastSection] ?? 0)
+  const tail = Math.max(1, Math.round((1 - from) * fallback))
+  return Math.max(fallback, lastPage + tail)
+}
+
+/**
+ * 阅读页页脚用的当前页码。
+ *
+ * 和目录页码是同一套算法，所以停在章节开头时，页脚显示的数字
+ * 和目录里那一行的页码完全一致（用户会拿两者互相校验）。
+ *
+ * 两档：
+ * 1. 书自带 pageList → 在已知页码锚点之间按全书比例线性插值（真实页码）
+ * 2. 没有锚点 → 按全书比例估算（和目录一样）
+ */
+export function pageAtPosition(opts: {
+  /** 当前章节下标（relocate 的 index） */
+  sectionIndex: number
+  /** 章内比例 0~1 */
+  fraction: number
+  /** 各章节起始的全书比例（foliate 的 getSectionFractions()） */
+  fractions: readonly number[]
+  /** 章节下标 → 真实起始页码（由 pageList 建出） */
+  anchors: ReadonlyMap<number, number>
+  /** 按体量估算的全书页数 */
+  totalPages: number
+}): PagePosition {
+  const { sectionIndex, fractions, anchors } = opts
+  const fallbackTotal = Number.isFinite(opts.totalPages)
+    ? Math.max(1, Math.round(opts.totalPages))
+    : 1
+  const frac = clamp01(opts.fraction)
+  const start = clamp01(fractions[sectionIndex] ?? 0)
+  const end = clamp01(fractions[sectionIndex + 1] ?? 1)
+  const overall = clamp01(start + (end - start) * frac)
+
+  if (!anchors.size) {
+    return { page: pageOfFraction(overall, fallbackTotal), total: fallbackTotal }
+  }
+
+  // 最近一个 ≤ 当前章节 的锚点，以及它的下一个
+  let prev: number | null = null
+  let next: number | null = null
+  for (const key of anchors.keys()) {
+    if (key <= sectionIndex && (prev === null || key > prev)) prev = key
+    if (key > sectionIndex && (next === null || key < next)) next = key
+  }
+
+  const total = totalWithAnchors(anchors, fractions, fallbackTotal)
+  if (prev === null) {
+    // 还没读到第一个锚点（封面、目录前言之类）：退回估算
+    return { page: pageOfFraction(overall, fallbackTotal), total }
+  }
+
+  const from = anchors.get(prev) ?? 1
+  const fromFraction = clamp01(fractions[prev] ?? 0)
+
+  if (next !== null) {
+    const to = anchors.get(next) ?? from
+    if (to > from) {
+      const toFraction = clamp01(fractions[next] ?? 1)
+      const span = toFraction - fromFraction
+      const t = span > 0 ? clamp01((overall - fromFraction) / span) : 0
+      return { page: Math.min(to, Math.max(from, from + Math.round(t * (to - from)))), total }
+    }
+    return { page: from, total }
+  }
+
+  // 最后一个锚点之后：按剩余体量线性推进
+  const rest = 1 - fromFraction
+  const tail = Math.max(1, Math.round(rest * fallbackTotal))
+  const t = rest > 0 ? clamp01((overall - fromFraction) / rest) : 0
+  return { page: Math.min(from + tail, from + Math.round(t * tail)), total }
+}

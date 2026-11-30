@@ -319,7 +319,6 @@ export default function TocView({ toc, currentHref, onNavigate, pageOf }: Props)
                     className={`toc-page ${row.page.estimated ? 'estimated' : ''} ${row.samePage ? 'same' : ''}`}
                     title={row.page.estimated ? '按全书体量估算的页码' : '书籍自带页码'}
                   >
-                    {row.page.estimated ? '~' : ''}
                     {row.page.page}
                   </span>
                 )}

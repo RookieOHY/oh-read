@@ -767,6 +767,9 @@ html.tauri .traffic-lights {
   height: 100%;
   opacity: 0;
   transition: opacity 250ms ease;
+  /* 页脚页码要相对整个阅读页定位（不能塞进 .reader-stage：
+     那里面混着 React 管不到的 foliate-view 及其 iframe） */
+  position: relative;
 }
 
 /* 书打开完成后淡入，避免闪白 */
@@ -815,6 +818,24 @@ html.tauri .traffic-lights {
   display: block;
   width: 100%;
   height: 100%;
+}
+
+/* 页脚页码：纸质书式的页码压在页面下缘正中。
+   数字与目录行用同一套算法，停在章节开头时两边完全一致。
+   pointer-events: none —— 它盖在书页上，绝不能吃掉翻页点击。 */
+.reader-pagefoot {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+  opacity: 0.7;
+  pointer-events: none;
+  z-index: 2;
+  user-select: none;
 }
 
 /* 页边底色：foliate 会把「书自己的背景色」写进 shadow 里的 #background(part=filter)，
