@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!--
+    E2 · 同一份手绘，只换底色（紫底白线）
+
+    和 logo-e.svg 的书形一笔不差，区别只有底色与线色：
+      - 白底线版在浅色桌面上等于「没有容器」，16px 缩下去只剩一根灰线；
+      - 反过来紫底线版在明暗两种系统外观下都有边界，也和上架截图里的
+        其他 macOS 图标更接近（macOS 里纯白底图标是极少数）。
+
+    线宽 44（约画布 4.3%）：白线比紫线更容易糊，需要比白底版再粗一点。
+  -->
+  <defs>
+    <clipPath id="e2Squircle">
+      <rect width="1024" height="1024" rx="224" ry="224" />
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#e2Squircle)">
+    <rect width="1024" height="1024" fill="#7A2FA8" />
+
+    <g transform="translate(512 512) scale(1.13) translate(-511 -405)"
+       fill="none" stroke="#FFFFFF" stroke-width="44"
+       stroke-linecap="round" stroke-linejoin="round">
+      <!-- 左页：顶点 → 左上角 → 左下角 → 长弧收到书脊底 -->
+      <path d="M542 266 Q 400 292 272 308 L 176 450 Q 342 500 506 488 Z" />
+      <!-- 右页：同一个顶点出发，右页比左页更陡、更宽（原稿的不对称） -->
+      <path d="M542 266 Q 700 296 846 352 L 804 524 Q 652 552 506 488 Z" />
+    </g>
+  </g>
+</svg>
