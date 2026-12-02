@@ -9,11 +9,15 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { BookMetaLite, BookRecord } from '../core/Book'
 import type { ReadingProgress } from '../core/progress'
+import { createAnnotation } from '../core/annotations'
 
 vi.mock('../core/Storage', () => ({
   getBook: vi.fn(),
   deleteBook: vi.fn(),
   addBook: vi.fn(),
+  listAnnotations: vi.fn(),
+  clearAnnotations: vi.fn(),
+  putAnnotation: vi.fn(),
 }))
 vi.mock('../core/progress', () => ({
   loadProgress: vi.fn(),
@@ -21,7 +25,7 @@ vi.mock('../core/progress', () => ({
   clearProgress: vi.fn(),
 }))
 
-import { getBook, deleteBook, addBook } from '../core/Storage'
+import { getBook, deleteBook, addBook, listAnnotations, clearAnnotations, putAnnotation } from '../core/Storage'
 import { loadProgress, saveProgress, clearProgress } from '../core/progress'
 import { removeBook, restoreBooks } from './deleteService'
 
@@ -48,11 +52,16 @@ const LITE: BookMetaLite = {
   addedAt: RECORD.addedAt,
 }
 const PROGRESS: ReadingProgress = { index: 3, fraction: 0.5, overall: 0.42, updatedAt: 999 }
+const ANNOTATIONS = [
+  createAnnotation({ hash: 'hash-1', kind: 'highlight', value: 'epubcfi(/6/2!/1:0,/1:4)', now: 1 }),
+  createAnnotation({ hash: 'hash-1', kind: 'bookmark', value: 'epubcfi(/6/4)', now: 2 }),
+]
 
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(getBook).mockResolvedValue(RECORD)
   vi.mocked(loadProgress).mockReturnValue(PROGRESS)
+  vi.mocked(listAnnotations).mockResolvedValue(ANNOTATIONS)
 })
 
 describe('removeBook', () => {
@@ -79,6 +88,20 @@ describe('removeBook', () => {
     vi.mocked(getBook).mockResolvedValue(null)
     await expect(removeBook(LITE)).rejects.toThrow('书籍不存在')
     expect(deleteBook).not.toHaveBeenCalled()
+    // 记录都不存在，也不该去读/清标注
+    expect(listAnnotations).not.toHaveBeenCalled()
+    expect(clearAnnotations).not.toHaveBeenCalled()
+  })
+
+  it('删除时按 hash 整批清掉标注，但保留快照供撤销恢复', async () => {
+    const pending = await removeBook(LITE)
+    expect(listAnnotations).toHaveBeenCalledWith('hash-1')
+    expect(clearAnnotations).toHaveBeenCalledWith('hash-1')
+    expect(pending.annotations).toEqual(ANNOTATIONS)
+    // 快照必须在清理之前取到
+    expect(vi.mocked(listAnnotations).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(clearAnnotations).mock.invocationCallOrder[0],
+    )
   })
 })
 
@@ -88,6 +111,21 @@ describe('restoreBooks', () => {
     await restoreBooks([pending])
     expect(addBook).toHaveBeenCalledWith(RECORD)
     expect(saveProgress).toHaveBeenCalledWith('hash-1', PROGRESS)
+  })
+
+  it('撤销时把标注快照逐条写回（同 id 覆盖，不产生重复）', async () => {
+    const pending = await removeBook(LITE)
+    await restoreBooks([pending])
+    expect(putAnnotation).toHaveBeenCalledTimes(ANNOTATIONS.length)
+    expect(putAnnotation).toHaveBeenNthCalledWith(1, ANNOTATIONS[0])
+    expect(putAnnotation).toHaveBeenNthCalledWith(2, ANNOTATIONS[1])
+  })
+
+  it('老版本暂存项没有标注字段时不炸（兼容旧撤销窗口）', async () => {
+    const pending = await removeBook(LITE)
+    await restoreBooks([{ ...pending, annotations: undefined as never }])
+    expect(addBook).toHaveBeenCalledWith(RECORD)
+    expect(putAnnotation).not.toHaveBeenCalled()
   })
 
   it('无进度快照时不写回进度（新书撤销场景）', async () => {

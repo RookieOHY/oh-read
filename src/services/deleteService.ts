@@ -9,16 +9,26 @@
  *   撤销写回后书的文件本体就是 0 字节 —— 书彻底废了。
  *
  * 撤销时把完整记录与进度快照原样写回（进度按 hash 关联，删除时清掉的要补回来）。
+ * 标注（高亮/书签/笔记）同理：删书时按 hash 整批清掉，撤销时写回快照。
  */
 
 import type { BookMetaLite, BookRecord } from '../core/Book'
-import { addBook, deleteBook, getBook } from '../core/Storage'
+import type { Annotation } from '../core/annotations'
+import {
+  addBook,
+  clearAnnotations,
+  deleteBook,
+  getBook,
+  listAnnotations,
+  putAnnotation,
+} from '../core/Storage'
 import { clearProgress, loadProgress, saveProgress, type ReadingProgress } from '../core/progress'
 
-/** 一个待撤销的删除项：完整记录 + 删除前的进度快照 */
+/** 一个待撤销的删除项：完整记录 + 删除前的进度与标注快照 */
 export interface PendingDelete {
   record: BookRecord
   progress: ReadingProgress | null
+  annotations: Annotation[]
 }
 
 /**
@@ -29,21 +39,24 @@ export async function removeBook(book: BookMetaLite): Promise<PendingDelete> {
   // ① 先取完整记录（含 file Blob / 封面）——删除后就来不及了
   const record = await getBook(book.id)
   if (!record) throw new Error(`书籍不存在：${book.id}`)
-  // ② 进度快照（撤销时要恢复）
+  // ② 进度与标注快照（撤销时要恢复）
   const progress = loadProgress(book.hash)
-  // ③ 真正删除 + 清理进度
+  const annotations = await listAnnotations(book.hash)
+  // ③ 真正删除 + 清理进度与标注
   await deleteBook(book.id)
   clearProgress(book.hash)
-  return { record, progress }
+  await clearAnnotations(book.hash)
+  return { record, progress, annotations }
 }
 
 /**
- * 撤销删除：把暂存的记录与进度写回库中。
+ * 撤销删除：把暂存的记录、进度与标注写回库中。
  * 由上层负责清空暂存数组（这里只负责写回）。
  */
 export async function restoreBooks(items: PendingDelete[]): Promise<void> {
-  for (const { record, progress } of items) {
+  for (const { record, progress, annotations } of items) {
     await addBook(record)
     if (progress) saveProgress(record.hash, progress)
+    for (const annotation of annotations ?? []) await putAnnotation(annotation)
   }
 }

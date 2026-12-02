@@ -11,14 +11,17 @@
  */
 
 import type { BookMetaLite, BookRecord, TxtChapter } from './Book'
+import { isUsableAnnotation, type Annotation } from './annotations'
 
 /** 数据库名与版本（结构变更时递增 DB_VERSION 并在 onupgradeneeded 里做迁移） */
 const DB_NAME = 'oread'
-const DB_VERSION = 3
+const DB_VERSION = 4
 /** 书籍表名 */
 const BOOK_STORE = 'books'
 /** TXT 章节切分缓存表（key = 内容指纹 hash） */
 const TXT_CACHE_STORE = 'txtCache'
+/** 标注表（高亮 / 书签 / 笔记，key = 标注 id，按 hash 索引） */
+const ANNOTATION_STORE = 'annotations'
 
 /** 打开数据库（首次运行时自动建表） */
 function openDB(): Promise<IDBDatabase> {
@@ -42,6 +45,12 @@ function openDB(): Promise<IDBDatabase> {
       // v3：TXT 章节缓存（避免每次打开全量重新切分）
       if (!db.objectStoreNames.contains(TXT_CACHE_STORE)) {
         db.createObjectStore(TXT_CACHE_STORE)
+      }
+      // v4：标注（高亮 / 书签 / 笔记）。keyPath=id，按 hash 建索引 ——
+      // 列表按书读取、删书时按 hash 整批清理都走这个索引。
+      if (!db.objectStoreNames.contains(ANNOTATION_STORE)) {
+        const ann = db.createObjectStore(ANNOTATION_STORE, { keyPath: 'id' })
+        ann.createIndex('hash', 'hash', { unique: false })
       }
     }
 
@@ -185,4 +194,61 @@ export async function loadTxtCache(hash: string): Promise<TxtChapter[] | null> {
     store => store.get(hash),
   )
   return cached ?? null
+}
+
+// ---------------------------------------------------------------------------
+// 标注（高亮 / 书签 / 笔记）
+// ---------------------------------------------------------------------------
+
+/**
+ * 写入一条标注（新增与更新同一个入口：id 已存在就覆盖）。
+ * 用 put 而不是 add —— 改色、写笔记都是「同一条记录更新」。
+ */
+export async function putAnnotation(record: Annotation): Promise<void> {
+  await withStore(ANNOTATION_STORE, 'readwrite', store => store.put(record))
+}
+
+/**
+ * 读取某本书的全部标注。
+ * 坏记录（缺 CFI / kind）在 isUsableAnnotation 里丢弃 ——
+ * 它们无法绘制也无法跳转，留着只会让列表出现点不动的死条目。
+ */
+export async function listAnnotations(hash: string): Promise<Annotation[]> {
+  const list = await withStore<Annotation[]>(
+    ANNOTATION_STORE,
+    'readonly',
+    store => store.index('hash').getAll(hash),
+  )
+  return (list ?? []).filter(isUsableAnnotation)
+}
+
+/** 删除单条标注（改错、清笔记用） */
+export async function deleteAnnotationRecord(id: string): Promise<void> {
+  await withStore(ANNOTATION_STORE, 'readwrite', store => store.delete(id))
+}
+
+/**
+ * 清空某本书的全部标注（删书时调用）。
+ * 不能用 withStore：索引查询要在**同一个事务里**拿到 key 再逐个删，
+ * 分两次开事务会有「查到 key 但事务已关」的竞态。
+ */
+export async function clearAnnotations(hash: string): Promise<void> {
+  const db = await openDB()
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(ANNOTATION_STORE, 'readwrite')
+    const store = tx.objectStore(ANNOTATION_STORE)
+    const request = store.index('hash').getAllKeys(hash)
+    request.onsuccess = () => {
+      // getAllKeys 已把结果物化成数组，遍历中删除是安全的
+      for (const key of request.result) store.delete(key)
+    }
+    tx.oncomplete = () => {
+      db.close()
+      resolve()
+    }
+    tx.onerror = () => {
+      db.close()
+      reject(tx.error)
+    }
+  })
 }
