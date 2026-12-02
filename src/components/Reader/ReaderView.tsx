@@ -367,7 +367,8 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
         >
           <Icon name="toc" />
         </button>
-        <span className="reader-title">{book.title}</span>
+        {/* 书名绝对居中后盖住了标题栏中段，这里也要能拖动窗口 */}
+        <span className="reader-title" data-tauri-drag-region>{book.title}</span>
         <span className="reader-percent">{percent}%</span>
       </header>
 

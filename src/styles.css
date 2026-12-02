@@ -788,10 +788,18 @@ html.tauri .traffic-lights {
   backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   flex-shrink: 0;
+  /* 书名要按窗口居中（macOS 原生标题栏的摆法），脱离 flex 流单独定位 */
+  position: relative;
 }
 
+/* 书名：绝对居中于窗口，不参与左右两组控件的排布；
+   两侧各留 ~160px 给按钮与百分比（左组含交通灯占位更宽），
+   超长时省略号收尾 */
 .reader-title {
-  margin-left: 8px;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 320px);
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
