@@ -70,6 +70,27 @@ export function getHighlightColor(id: string | null | undefined): HighlightColor
   return HIGHLIGHT_COLORS.find(c => c.id === id) ?? HIGHLIGHT_COLORS[0]
 }
 
+/**
+ * 色块上那个 ✓ 用什么墨色（Readest 用 `text-base-content`，我们按亮度现算）。
+ *
+ * 六支笔都是亮色，但亮的程度差很多：黄/绿要黑勾，蓝/粉/紫/红要白勾。
+ * 用相对亮度判，别写死某一支的颜色 —— 以后换色板不用回来改这里。
+ * 对比度只需「看得见」，状态本身由 aria-pressed 承担，不依赖这个勾的对比度。
+ */
+export function highlightInk(hex: string): string {
+  const n = Number.parseInt(hex.slice(1), 16)
+  if (!Number.isFinite(n)) return '#ffffff'
+  const channel = (v: number) => {
+    const s = v / 255
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+  }
+  const luminance =
+    0.2126 * channel((n >> 16) & 255) +
+    0.7152 * channel((n >> 8) & 255) +
+    0.0722 * channel(n & 255)
+  return luminance > 0.4 ? '#1c1c1e' : '#ffffff'
+}
+
 /** 建一条新标注（时间戳由这里统一打，调用方不用关心） */
 export function createAnnotation(input: {
   hash: string

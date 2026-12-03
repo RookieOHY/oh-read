@@ -12,6 +12,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BookRecord } from '../../core/Book'
+import type { HighlightColorId } from '../../core/annotations'
 import type { FoliateTocItem } from '../../types/foliate'
 import { detectFormat } from '../../providers/epubMeta'
 import { loadProgress, saveProgress, type ReadingProgress } from '../../core/progress'
@@ -28,6 +29,8 @@ import {
 import ReaderDrawer from './ReaderDrawer'
 import SearchNav from './SearchNav'
 import { useBookSearch } from './useBookSearch'
+import { useAnnotations } from './useAnnotations'
+import { AnnotationEditor, SelectionCapsule } from './AnnotationUi'
 import { Icon } from '../Icons'
 
 interface Props {
@@ -114,6 +117,31 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
    */
   const search = useBookSearch(getView)
 
+  /** 当前章节名（建标注时记下来，列表里分组显示）：relocate 写 ref，读取方拿稳定回调 */
+  const currentLabelRef = useRef('')
+  const getCurrentLabel = useCallback(() => currentLabelRef.current, [])
+
+  /** 标注：列表状态 + foliate 绘制 + 选区识别（浮层见 AnnotationUi） */
+  const annotations = useAnnotations({ getView, getCurrentLabel })
+  /**
+   * 打开书籍的 effect 只用这两个入口，先解构成局部常量。
+   * annotations 本身每次渲染都是新对象，直接写 `annotations.attach`
+   * 会让规则要求把整个对象加进依赖 —— 那样书会反复重开。
+   * （attach/detach 内部依赖全是 useCallback([])，身份是稳定的。）
+   */
+  const attachAnnotations = annotations.attach
+  const detachAnnotations = annotations.detach
+  /** 最近一次选的高亮色：接着写笔记时直接沿用，省一次点选 */
+  const lastColorRef = useRef<HighlightColorId>('yellow')
+
+  /**
+   * 最新的 Esc 判定（实现在 closeDrawer 之后赋值）。
+   * 为什么走 ref：章节正文在 iframe 里，keydown 冒泡不到父文档，
+   * iframe 内的 Esc 得自己绑一份 —— 而那是在「打开书籍」那个只跑一次的
+   * effect 里绑的，闭包会陈旧，只能通过 ref 取到当下这份逻辑。
+   */
+  const escActionRef = useRef<() => void>(() => {})
+
   // 打开书籍：组件挂载 / 书籍切换时执行
   useEffect(() => {
     let cancelled = false
@@ -126,6 +154,17 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
       if (e.key === 'ArrowLeft' || e.key === 'h') view?.goLeft()
       else if (e.key === 'ArrowRight' || e.key === 'l') view?.goRight()
     }
+    /**
+     * 章节 iframe 里的 Esc。
+     * iframe 的事件冒泡不到父 window，所以这里要单独绑一份；
+     * 具体是「收浮层 / 关目录 / 回书架」由 escActionRef 决定（不会拿到陈旧闭包）。
+     */
+    const onDocEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      escActionRef.current()
+    }
 
     void (async () => {
       try {
@@ -136,6 +175,9 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
 
         view = document.createElement('foliate-view')
         viewRef.current = view
+        // 标注要在 open 之前挂上监听：章节一加载就会发 create-overlay，
+        // 晚一步就漏掉第一屏的高亮
+        attachAnnotations(view, book.hash)
 
         // relocate = 阅读位置变化：换算全书比例并节流保存
         view.addEventListener('relocate', (e: any) => {
@@ -143,6 +185,8 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
           const { index, fraction, tocItem } = e.detail
           // 当前章节 href → 目录高亮（foliate 的 progress 引擎随 relocate 给出）
           if (tocItem?.href) setCurrentHref(tocItem.href)
+          // 章节名 → 标注记录（建高亮时存下来，列表按章分组）
+          if (tocItem?.label) currentLabelRef.current = tocItem.label
           // 章节权重表（打开后可用）：把"章内比例"换算成"全书比例"
           const sections: number[] = view.getSectionFractions?.() ?? []
           const start = sections[index] ?? 0
@@ -187,7 +231,9 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
         // 因为点击书页后键盘焦点会移进 iframe
         window.addEventListener('keydown', onKey)
         view.addEventListener('load', (e: any) => {
-          e.detail?.doc?.addEventListener?.('keydown', onKey)
+          const doc = e.detail?.doc
+          doc?.addEventListener?.('keydown', onKey)
+          doc?.addEventListener?.('keydown', onDocEsc)
           // 深色外观：把样式注入本章文档（setStyles 会记住，换章自动复用）
           applyReaderTheme(view.renderer)
         })
@@ -260,6 +306,8 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
     return () => {
       cancelled = true
       window.removeEventListener('keydown', onKey)
+      // 标注先摘：之后章节再发事件也不会往已卸载的状态里写
+      detachAnnotations()
       // 退出阅读（按钮 / Esc / 菜单「返回书架」任何路径）都补写最后一次进度：
       // 节流可能吞掉最后几页，这里用最近一次 relocate 快照无条件落盘
       const snapshot = lastDetailRef.current
@@ -283,7 +331,7 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
       bookObjRef.current = null
       viewRef.current = null
     }
-  }, [book.id])
+  }, [book.id, attachAnnotations, detachAnnotations])
 
   /** 关闭抽屉并把焦点还给书页（× / 蒙层 / Esc / 跳转后都走这里） */
   const closeDrawer = useCallback(() => {
@@ -291,21 +339,47 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
     containerRef.current?.focus()
   }, [onTocOpenChange])
 
+  /**
+   * Esc 的完整判定：浮层 → 目录 → 返回书架。
+   * window 与章节 iframe 两处共用，所以把最新一份挂到 ref 上
+   * （iframe 那份是在只跑一次的 effect 里绑的，闭包会陈旧）。
+   *
+   * 这里的值先解构成局部常量：annotations 是每次渲染新建的对象，
+   * 直接把 `annotations.xxx` 写进依赖，规则会要求把整个对象加进去，
+   * 那样每渲染一次 listener 就要重绑一次。
+   */
+  const selection = annotations.selection
+  const editing = annotations.editing
+  const dismissAnnotation = annotations.dismiss
+  const focusAnnotationOrigin = annotations.focusOrigin
+
+  const escAction = useCallback(() => {
+    // 浮层开着先收浮层（点外面也能收，Esc 是键盘用户的等价出口）
+    if (selection || editing) {
+      dismissAnnotation()
+      focusAnnotationOrigin()
+      return
+    }
+    if (tocOpen) closeDrawer()
+    else onBack()
+  }, [selection, editing, dismissAnnotation, focusAnnotationOrigin, tocOpen, closeDrawer, onBack])
+
+  // 每次提交后刷新 ref（渲染期间写 ref 会让 React 无法判断该不该重渲染）
+  useEffect(() => {
+    escActionRef.current = escAction
+  })
+
   // Esc：目录开着先关目录，否则返回书架（焦点在抽屉内或书页上都生效）
   useEffect(() => {
     const onEsc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       e.preventDefault()
       e.stopPropagation()
-      if (tocOpen) {
-        closeDrawer()
-      } else {
-        onBack()
-      }
+      escAction()
     }
     window.addEventListener('keydown', onEsc, true)
     return () => window.removeEventListener('keydown', onEsc, true)
-  }, [tocOpen, closeDrawer, onBack])
+  }, [escAction])
 
   /** 目录项跳转：goTo(href) 后关抽屉 */
   const handleNavigate = useCallback(
@@ -393,6 +467,42 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
           onPrev={search.prev}
           onNext={search.next}
           onClose={search.clear}
+        />
+      )}
+
+      {/* 选区取色胶囊：选中文字即出现，点色落成高亮，点「笔记」直接进编辑 */}
+      {selection && (
+        <SelectionCapsule
+          selection={selection}
+          capsuleRef={annotations.capsuleRef}
+          onColor={color => {
+            lastColorRef.current = color
+            void annotations
+              .addHighlight(color)
+              .finally(() => annotations.focusOrigin())
+          }}
+          onNote={() => void annotations.addHighlight(lastColorRef.current, true)}
+        />
+      )}
+
+      {/* 高亮编辑面板：换色 / 写笔记 / 删除。
+          key = 标注 id：换一条高亮就整块重置笔记草稿 */}
+      {editing && (
+        <AnnotationEditor
+          key={editing.annotation.id}
+          target={editing}
+          onChangeColor={color => {
+            lastColorRef.current = color
+            void annotations.setColor(editing.annotation.id, color)
+          }}
+          onChangeNote={note => void annotations.setNote(editing.annotation.id, note)}
+          onDelete={() =>
+            void annotations.remove(editing.annotation.id).finally(() => annotations.focusOrigin())
+          }
+          onClose={() => {
+            annotations.dismiss()
+            annotations.focusOrigin()
+          }}
         />
       )}
 
