@@ -1108,38 +1108,31 @@ html.tauri .traffic-lights {
 }
 
 /*
- * 胶囊 + 关闭按钮作为一组在抽屉里**水平居中**（绝对定位以整条抽屉为参照，
- * 不受左侧交通灯留白影响）。窄窗口下给组一个 max-width，避免撞上交通灯。
+ * 顶部三图标胶囊：与底部「回到顶部 / 当前 / 底部」胶囊共用一套外观
+ * （胶囊圆角、同底色/描边/阴影、同按钮尺寸），并且同样水平居中 ——
+ * 绝对定位以整条抽屉为参照，不受左侧交通灯留白影响。关闭按钮留在最右。
  */
-.toc-head-center {
+.toc-tabs {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  align-items: center;
-  gap: 8px;
-  /* 绝对定位下 width:auto 的 shrink-to-fit 只按左侧 50% 算，会把胶囊挤到换行 */
-  width: max-content;
-  max-width: calc(100% - var(--traffic-gutter) - 32px);
-}
-
-.toc-tabs {
-  display: flex;
   gap: 2px;
-  padding: 3px;
-  min-width: 0;
-  border-radius: 12px;
-  background: var(--bg-hover);
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--bg-content);
+  border: 1px solid var(--separator);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
 }
 
 /* 标签只有图标（文字进 aria-label/title，窄抽屉不占地方） */
 .toc-tab {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   padding: 0;
-  border-radius: 9px;
+  border-radius: 999px;
   color: var(--text-secondary);
   transition: background 120ms ease, color 120ms ease;
 }
@@ -1147,12 +1140,12 @@ html.tauri .traffic-lights {
 .toc-tab:hover { color: var(--text-primary); }
 
 .toc-tab.active {
-  background: var(--bg-content);
+  background: var(--bg-hover);
   color: var(--accent);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
 }
 
-/* 关闭按钮与胶囊同组，紧贴其右（组内 gap 控制间距） */
+/* 关闭按钮独占最右（胶囊绝对居中，不参与这一行的流式排布） */
+.toc-drawer-head .tool-btn { margin-left: auto; }
 
 /* 每个标签页都是一个纵向 flex 容器，占满抽屉剩余高度 */
 .toc-pane {

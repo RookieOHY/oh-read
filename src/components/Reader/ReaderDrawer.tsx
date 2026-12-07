@@ -101,30 +101,27 @@ export default function ReaderDrawer({
         onKeyDown={onKeyDown}
       >
         <div className="toc-drawer-head">
-          {/* 胶囊 + 关闭按钮作为一组居中；右边不再孤零零挂一个 × */}
-          <div className="toc-head-center">
-            <div className="toc-tabs" role="tablist" aria-label="导航视图">
-              {DRAWER_TABS.map(item => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  id={`toc-tab-${item.id}`}
-                  aria-selected={tab === item.id}
-                  aria-controls={`toc-panel-${item.id}`}
-                  aria-label={item.label}
-                  title={item.label}
-                  className={`toc-tab ${tab === item.id ? 'active' : ''}`}
-                  onClick={() => setTab(item.id)}
-                >
-                  <Icon name={item.icon} size={17} />
-                </button>
-              ))}
-            </div>
-            <button className="tool-btn" title="关闭 (Esc)" aria-label="关闭" onClick={onClose}>
-              <Icon name="close" size={16} />
-            </button>
+          <div className="toc-tabs" role="tablist" aria-label="导航视图">
+            {DRAWER_TABS.map(item => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                id={`toc-tab-${item.id}`}
+                aria-selected={tab === item.id}
+                aria-controls={`toc-panel-${item.id}`}
+                aria-label={item.label}
+                title={item.label}
+                className={`toc-tab ${tab === item.id ? 'active' : ''}`}
+                onClick={() => setTab(item.id)}
+              >
+                <Icon name={item.icon} size={17} />
+              </button>
+            ))}
           </div>
+          <button className="tool-btn" title="关闭 (Esc)" aria-label="关闭" onClick={onClose}>
+            <Icon name="close" size={16} />
+          </button>
         </div>
 
         {/* 目录页常驻：切标签保留展开状态与滚动位置 */}
