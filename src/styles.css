@@ -1096,6 +1096,7 @@ html.tauri .traffic-lights {
 
 /* 抽屉顶部：三图标胶囊（搜本书 / 目录 / AI 大纲）+ 关闭按钮 */
 .toc-drawer-head {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1106,10 +1107,19 @@ html.tauri .traffic-lights {
   flex-shrink: 0;
 }
 
+/*
+ * 胶囊在抽屉里**水平居中**（绝对定位以整条抽屉为参照，不受左侧交通灯留白影响）；
+ * 关闭按钮仍在最右。窄窗口下抽屉取 80vw，胶囊若与关闭按钮重叠，
+ * 宁可让胶囊稍窄也不换行：min() 给胶囊一个上限。
+ */
 .toc-tabs {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
   gap: 2px;
   padding: 3px;
+  max-width: calc(100% - var(--traffic-gutter) - 72px);
   border-radius: 12px;
   background: var(--bg-hover);
 }
