@@ -8,7 +8,6 @@
  * - 用 react-virtuoso 虚拟列表：长目录（网络小说可达数千章）只渲染可视行，
  *   避免 foliate issue #386 那种打开目录卡死
  * - 键盘：WAI-ARIA tree 模式，单 Tab 停留点 + 方向键移动焦点
- * - 每行右侧显示页码（微信读书式），数据由 ReaderView 传入的 pageOf 提供
  * - 底部居中的小胶囊：回到顶部 / 回到当前章节 / 去底部（长目录的快速定位）
  *
  * 点击语义（重要，别改回去）：
@@ -19,7 +18,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
 import type { FoliateTocItem } from '../../types/foliate'
-import type { TocPage } from '../../core/pageNumber'
 import { Icon } from '../Icons'
 
 interface Props {
@@ -28,8 +26,6 @@ interface Props {
   currentHref: string | null
   /** 点击目录项：ReaderView 调 view.goTo(href) */
   onNavigate: (href: string) => void
-  /** 目录行右侧页码；返回 null 表示这一条算不出页码（不显示） */
-  pageOf?: (href: string) => TocPage | null
 }
 
 /** 展平后的一行目录 */
@@ -40,10 +36,6 @@ interface Row {
   depth: number
   hasChildren: boolean
   expanded: boolean
-  /** 这一行的页码（分组标题没有 href 时为 null） */
-  page: TocPage | null
-  /** 与上一行同页：淡显，避免「169 169 169」看着像坏了 */
-  samePage: boolean
 }
 
 /** 虚拟列表底部留白：给浮在最下方的小胶囊让位，避免遮住最后几行 */
@@ -59,8 +51,8 @@ const LIST_COMPONENTS = { Footer: ListFooter }
 const JUMP_MIN_ROWS = 10
 
 /** 递归展平：只把已展开节点的子项放进行列表 */
-function flatten(items: FoliateTocItem[], expanded: Set<string>, depth = 0, prefix = ''): Omit<Row, 'page' | 'samePage'>[] {
-  const rows: Omit<Row, 'page' | 'samePage'>[] = []
+function flatten(items: FoliateTocItem[], expanded: Set<string>, depth = 0, prefix = ''): Row[] {
+  const rows: Row[] = []
   items.forEach((item, i) => {
     const key = `${prefix}/${i}`
     const hasChildren = !!item.subitems?.length
@@ -87,7 +79,7 @@ function buildAncestorMap(items: FoliateTocItem[]): Map<string, string[]> {
   return map
 }
 
-export default function TocView({ toc, currentHref, onNavigate, pageOf }: Props) {
+export default function TocView({ toc, currentHref, onNavigate }: Props) {
   const virtuosoRef = useRef<VirtuosoHandle>(null)
 
   const ancestorMap = useMemo(() => buildAncestorMap(toc), [toc])
@@ -107,17 +99,8 @@ export default function TocView({ toc, currentHref, onNavigate, pageOf }: Props)
   /** 键盘焦点所在行（aria-activedescendant 跟随它） */
   const [focusIndex, setFocusIndex] = useState(0)
 
-  /** 展平 + 挂上页码（与上一行同页的淡显，避免「169 169 169」看着像坏了） */
-  const rows = useMemo(() => {
-    const out: Row[] = []
-    for (const row of flatten(toc, expanded)) {
-      const page = row.item.href ? pageOf?.(row.item.href) ?? null : null
-      const prev = out.length ? out[out.length - 1].page : null
-      const samePage = page != null && prev != null && page.page === prev.page
-      out.push({ ...row, page, samePage })
-    }
-    return out
-  }, [toc, expanded, pageOf])
+  /** 展平：只把已展开节点的子项放进行列表 */
+  const rows = useMemo(() => flatten(toc, expanded), [toc, expanded])
 
   const currentIndex = currentHref ? rows.findIndex(r => r.item.href === currentHref) : -1
   // 折叠后行数变少，焦点可能越界：渲染前统一夹一次
@@ -262,14 +245,6 @@ export default function TocView({ toc, currentHref, onNavigate, pageOf }: Props)
                   <span className="toc-expander-spacer" aria-hidden="true" />
                 )}
                 <span className="toc-label">{row.item.label}</span>
-                {row.page && (
-                  <span
-                    className={`toc-page ${row.page.estimated ? 'estimated' : ''} ${row.samePage ? 'same' : ''}`}
-                    title={row.page.estimated ? '按全书体量估算的页码' : '书籍自带页码'}
-                  >
-                    {row.page.page}
-                  </span>
-                )}
               </div>
             )
           }}

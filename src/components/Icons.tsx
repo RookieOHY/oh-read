@@ -33,8 +33,6 @@ export type IconName =
   | 'locate'
   /** 目录折叠箭头（指向右，展开时旋转 90°） */
   | 'chevron'
-  /** 标注：铅笔（取色胶囊的「笔记」入口） */
-  | 'note'
 
 const iconPaths: Record<IconName, ReactNode> = {
   books: (
@@ -157,13 +155,6 @@ const iconPaths: Record<IconName, ReactNode> = {
   ),
   /** 折叠箭头：指向右（展开态由 CSS 旋转 90°） */
   chevron: <path d="M9.5 6 15.5 12 9.5 18" />,
-  /** 笔记：铅笔 */
-  note: (
-    <>
-      <path d="M4 20l1-4L16.5 4.5a2.12 2.12 0 0 1 3 3L8 19l-4 1z" />
-      <path d="M14.5 6.5l3 3" />
-    </>
-  ),
 }
 
 export function Icon({

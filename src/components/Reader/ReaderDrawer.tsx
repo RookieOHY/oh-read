@@ -19,7 +19,6 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { FoliateTocItem } from '../../types/foliate'
-import type { TocPage } from '../../core/pageNumber'
 import { Icon, type IconName } from '../Icons'
 import TocView from './TocView'
 import BookSearch from './BookSearch'
@@ -42,8 +41,6 @@ interface Props {
   toc: FoliateTocItem[]
   /** 当前章节 href（relocate 的 tocItem.href） */
   currentHref: string | null
-  /** 目录行页码查询 */
-  pageOf: (href: string) => TocPage | null
   /** 目录项点击：跳转到 href */
   onNavigate: (href: string) => void
   /** 搜索结果点击：跳转到扁平下标对应的 cfi */
@@ -57,7 +54,6 @@ interface Props {
 export default function ReaderDrawer({
   toc,
   currentHref,
-  pageOf,
   onNavigate,
   onPickHit,
   search,
@@ -136,7 +132,6 @@ export default function ReaderDrawer({
             toc={toc}
             currentHref={currentHref}
             onNavigate={onNavigate}
-            pageOf={pageOf}
           />
         </div>
 

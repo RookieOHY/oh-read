@@ -12,25 +12,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BookRecord } from '../../core/Book'
-import type { HighlightColorId } from '../../core/annotations'
 import type { FoliateTocItem } from '../../types/foliate'
 import { detectFormat } from '../../providers/epubMeta'
 import { loadProgress, saveProgress, type ReadingProgress } from '../../core/progress'
 import { applyReaderTheme } from '../../core/readerTheme'
-import {
-  baseHref,
-  buildPageListIndex,
-  estimateTotalPages,
-  pageAtPosition,
-  pageOfFraction,
-  type PagePosition,
-  type TocPage,
-} from '../../core/pageNumber'
 import ReaderDrawer from './ReaderDrawer'
 import SearchNav from './SearchNav'
 import { useBookSearch } from './useBookSearch'
-import { useAnnotations } from './useAnnotations'
-import { AnnotationEditor, SelectionCapsule } from './AnnotationUi'
 import { Icon } from '../Icons'
 
 interface Props {
@@ -64,75 +52,12 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
   const [toc, setToc] = useState<FoliateTocItem[]>([])
   /** 当前章节 href（relocate 的 tocItem.href → 目录高亮） */
   const [currentHref, setCurrentHref] = useState<string | null>(null)
-  /**
-   * 目录行页码查询函数。书籍本体（toc/pageList/sections）打开后才有，
-   * 所以先放一个永远返回 null 的空实现，打开完成后再换成真正的闭包。
-   */
-  const [pageOf, setPageOf] = useState<(href: string) => TocPage | null>(() => () => null)
-
-  /**
-   * 页脚显示的当前页码（打开完成后才有数据）。
-   * 用 state 而不是直接塞进 percent：页码和百分比的更新时机不同
-   * —— 页码要等章节权重表 / 真实页码锚点就绪后才算得准。
-   */
-  const [pageNow, setPageNow] = useState<PagePosition | null>(null)
-  /**
-   * 算页码需要的三份只读数据（章节起始比例、估算总页数、真实页码锚点）。
-   * 它们在打开书籍时算一次，之后 relocate 每翻一页都要读 ——
-   * 放 ref 而不是 state，避免每页都触发一次组件重渲染。
-   */
-  const pageMetaRef = useRef<{
-    fractions: number[]
-    totalPages: number
-    anchors: Map<number, number>
-  }>({ fractions: [], totalPages: 1, anchors: new Map() })
-
-  /** 用最近一次 relocate 快照重算页脚页码（数据就绪时调用） */
-  const applyPageNow = useCallback((index: number, fraction: number) => {
-    const meta = pageMetaRef.current
-    // 数据还没就绪（relocate 可能早于打开流程完成）：open 结束后会补算一次
-    if (!meta.fractions.length) return
-    const next = pageAtPosition({
-      sectionIndex: index,
-      fraction,
-      fractions: meta.fractions,
-      anchors: meta.anchors,
-      totalPages: meta.totalPages,
-    })
-    // 数字没变就返回原对象，React 会直接跳过重渲染（翻页很频繁，内存优先）
-    setPageNow(prev =>
-      prev && prev.page === next.page && prev.total === next.total ? prev : next,
-    )
-  }, [])
-
-  /** 打开完成后用最近一次位置补一次页码 */
-  const recomputePageNow = useCallback(() => {
-    const detail = lastDetailRef.current
-    if (detail) applyPageNow(detail.index, detail.fraction)
-  }, [applyPageNow])
 
   /**
    * 全书搜索状态放在这里（不是搜索面板里）：
    * 面板随抽屉卸载，状态放它那儿的话「关掉再打开」「点第 3 条想找第 4 条」都要重搜。
    */
   const search = useBookSearch(getView)
-
-  /** 当前章节名（建标注时记下来，列表里分组显示）：relocate 写 ref，读取方拿稳定回调 */
-  const currentLabelRef = useRef('')
-  const getCurrentLabel = useCallback(() => currentLabelRef.current, [])
-
-  /** 标注：列表状态 + foliate 绘制 + 选区识别（浮层见 AnnotationUi） */
-  const annotations = useAnnotations({ getView, getCurrentLabel })
-  /**
-   * 打开书籍的 effect 只用这两个入口，先解构成局部常量。
-   * annotations 本身每次渲染都是新对象，直接写 `annotations.attach`
-   * 会让规则要求把整个对象加进依赖 —— 那样书会反复重开。
-   * （attach/detach 内部依赖全是 useCallback([])，身份是稳定的。）
-   */
-  const attachAnnotations = annotations.attach
-  const detachAnnotations = annotations.detach
-  /** 最近一次选的高亮色：接着写笔记时直接沿用，省一次点选 */
-  const lastColorRef = useRef<HighlightColorId>('yellow')
 
   /**
    * 最新的 Esc 判定（实现在 closeDrawer 之后赋值）。
@@ -175,9 +100,6 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
 
         view = document.createElement('foliate-view')
         viewRef.current = view
-        // 标注要在 open 之前挂上监听：章节一加载就会发 create-overlay，
-        // 晚一步就漏掉第一屏的高亮
-        attachAnnotations(view, book.hash)
 
         // relocate = 阅读位置变化：换算全书比例并节流保存
         view.addEventListener('relocate', (e: any) => {
@@ -185,8 +107,6 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
           const { index, fraction, tocItem } = e.detail
           // 当前章节 href → 目录高亮（foliate 的 progress 引擎随 relocate 给出）
           if (tocItem?.href) setCurrentHref(tocItem.href)
-          // 章节名 → 标注记录（建高亮时存下来，列表按章分组）
-          if (tocItem?.label) currentLabelRef.current = tocItem.label
           // 章节权重表（打开后可用）：把"章内比例"换算成"全书比例"
           const sections: number[] = view.getSectionFractions?.() ?? []
           const start = sections[index] ?? 0
@@ -195,8 +115,6 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
           setPercent(Math.round(overall * 100))
           // 记录最近一次位置快照（返回书架时无条件补写）
           lastDetailRef.current = { index, fraction: fraction ?? 0, overall }
-          // 页脚页码（数据没就绪时这里直接返回，open 完成后补算）
-          applyPageNow(index, fraction ?? 0)
 
           // 节流：3 秒最多落盘一次（用内存时间戳判断，避免高频读 localStorage）；
           // 返回书架时由 handleBack 用快照补写最后一次
@@ -250,46 +168,6 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
         // 取目录：EPUB/CBZ/TXT 的 book 对象都实现了 foliate 的 toc 接口
         if (!cancelled) setToc(view.book?.toc ?? [])
 
-        // 目录页码：书自带 pageList（出版社真实页码）优先，否则按全书体量估页数，
-        // 再用 foliate 的章节起始比例换算。EPUB 的 size 是未压缩字节数，
-        // TXT 的 size 是字符数 —— 单位不同，估算分母也不一样。
-        const totalSize: number = (view.book?.sections ?? [])
-          .reduce((sum: number, section: any) => sum + (section?.size ?? 0), 0)
-        const totalPages = estimateTotalPages(totalSize, format === 'txt' ? 'chars' : 'bytes')
-        const fractions: number[] = view.getSectionFractions?.() ?? []
-        const realPages = buildPageListIndex(view.book?.pageList)
-        // 真实页码锚点：章节下标 → 起始页（只有书自带 pageList 才非空）
-        const anchors = new Map<number, number>()
-        const collectAnchors = (items: FoliateTocItem[]) => {
-          for (const item of items) {
-            const page = item.href ? realPages.get(baseHref(item.href)) : undefined
-            if (page != null) {
-              const idx = view.book?.resolveHref?.(item.href)?.index
-              if (typeof idx === 'number' && idx >= 0 && !anchors.has(idx)) {
-                anchors.set(idx, page)
-              }
-            }
-            if (item.subitems?.length) collectAnchors(item.subitems)
-          }
-        }
-        collectAnchors(view.book?.toc ?? [])
-        if (!cancelled) {
-          pageMetaRef.current = { fractions, totalPages, anchors }
-          // relocate 早于这一步发生过，页脚要按就绪后的数据补算一次
-          recomputePageNow()
-        }
-        if (!cancelled) {
-          setPageOf(() => (href: string) => {
-            const real = realPages.get(baseHref(href))
-            if (real != null) return { page: String(real), estimated: false }
-            const index = view.book?.resolveHref?.(href)?.index
-            if (typeof index !== 'number' || index < 0) return null
-            const start = fractions[index]
-            if (typeof start !== 'number') return null
-            return { page: String(pageOfFraction(start, totalPages)), estimated: true }
-          })
-        }
-
         if (!cancelled) {
           setReady(true)
           // 焦点移入书页容器：屏幕阅读器能感知进入阅读视图，
@@ -306,8 +184,6 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
     return () => {
       cancelled = true
       window.removeEventListener('keydown', onKey)
-      // 标注先摘：之后章节再发事件也不会往已卸载的状态里写
-      detachAnnotations()
       // 退出阅读（按钮 / Esc / 菜单「返回书架」任何路径）都补写最后一次进度：
       // 节流可能吞掉最后几页，这里用最近一次 relocate 快照无条件落盘
       const snapshot = lastDetailRef.current
@@ -331,7 +207,7 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
       bookObjRef.current = null
       viewRef.current = null
     }
-  }, [book.id, attachAnnotations, detachAnnotations])
+  }, [book.id])
 
   /** 关闭抽屉并把焦点还给书页（× / 蒙层 / Esc / 跳转后都走这里） */
   const closeDrawer = useCallback(() => {
@@ -340,29 +216,14 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
   }, [onTocOpenChange])
 
   /**
-   * Esc 的完整判定：浮层 → 目录 → 返回书架。
+   * Esc 的完整判定：目录 → 返回书架。
    * window 与章节 iframe 两处共用，所以把最新一份挂到 ref 上
    * （iframe 那份是在只跑一次的 effect 里绑的，闭包会陈旧）。
-   *
-   * 这里的值先解构成局部常量：annotations 是每次渲染新建的对象，
-   * 直接把 `annotations.xxx` 写进依赖，规则会要求把整个对象加进去，
-   * 那样每渲染一次 listener 就要重绑一次。
    */
-  const selection = annotations.selection
-  const editing = annotations.editing
-  const dismissAnnotation = annotations.dismiss
-  const focusAnnotationOrigin = annotations.focusOrigin
-
   const escAction = useCallback(() => {
-    // 浮层开着先收浮层（点外面也能收，Esc 是键盘用户的等价出口）
-    if (selection || editing) {
-      dismissAnnotation()
-      focusAnnotationOrigin()
-      return
-    }
     if (tocOpen) closeDrawer()
     else onBack()
-  }, [selection, editing, dismissAnnotation, focusAnnotationOrigin, tocOpen, closeDrawer, onBack])
+  }, [tocOpen, closeDrawer, onBack])
 
   // 每次提交后刷新 ref（渲染期间写 ref 会让 React 无法判断该不该重渲染）
   useEffect(() => {
@@ -449,15 +310,6 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
       {/* 书页渲染区：foliate-view 挂载点（tabable，便于焦点管理） */}
       <div className="reader-stage" ref={containerRef} tabIndex={-1} />
 
-      {/* 页脚页码：和目录行同一套算法，停在章节开头时两边数字一致 */}
-      {pageNow && (
-        <div className="reader-pagefoot">
-          {pageNow.page}
-          <span aria-hidden="true"> / </span>
-          {pageNow.total}
-        </div>
-      )}
-
       {/* 搜索结果导航：抽屉关掉之后，接着看下一条命中（⌘G / ⇧⌘G 同效） */}
       {search.query.trim() !== '' && (
         <SearchNav
@@ -470,48 +322,11 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
         />
       )}
 
-      {/* 选区取色胶囊：选中文字即出现，点色落成高亮，点「笔记」直接进编辑 */}
-      {selection && (
-        <SelectionCapsule
-          selection={selection}
-          capsuleRef={annotations.capsuleRef}
-          onColor={color => {
-            lastColorRef.current = color
-            void annotations
-              .addHighlight(color)
-              .finally(() => annotations.focusOrigin())
-          }}
-          onNote={() => void annotations.addHighlight(lastColorRef.current, true)}
-        />
-      )}
-
-      {/* 高亮编辑面板：换色 / 写笔记 / 删除。
-          key = 标注 id：换一条高亮就整块重置笔记草稿 */}
-      {editing && (
-        <AnnotationEditor
-          key={editing.annotation.id}
-          target={editing}
-          onChangeColor={color => {
-            lastColorRef.current = color
-            void annotations.setColor(editing.annotation.id, color)
-          }}
-          onChangeNote={note => void annotations.setNote(editing.annotation.id, note)}
-          onDelete={() =>
-            void annotations.remove(editing.annotation.id).finally(() => annotations.focusOrigin())
-          }
-          onClose={() => {
-            annotations.dismiss()
-            annotations.focusOrigin()
-          }}
-        />
-      )}
-
       {/* 阅读导航抽屉：顶部三图标胶囊（搜本书 / 目录 / AI 大纲） */}
       {tocOpen && (
         <ReaderDrawer
           toc={toc}
           currentHref={currentHref}
-          pageOf={pageOf}
           onNavigate={handleNavigate}
           onPickHit={handlePickHit}
           search={search}
