@@ -1252,40 +1252,6 @@ html.tauri .traffic-lights {
   position: relative;
 }
 
-/* 长目录的「跳到第 N 章」输入（短目录不显示，直接滚更快） */
-.toc-jump-field {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 8px 14px 2px;
-  padding: 0 10px;
-  height: 30px;
-  border-radius: 9px;
-  background: var(--bg-hover);
-  flex-shrink: 0;
-}
-
-.toc-jump-field input {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  border: 0;
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 12px;
-  outline: none;
-}
-
-.toc-jump-field input::placeholder { color: var(--text-secondary); }
-
-.toc-jump-field.miss { box-shadow: inset 0 0 0 1px rgba(255, 69, 58, 0.5); }
-
-.toc-jump-miss {
-  font-size: 10px;
-  color: #ff453a;
-  flex-shrink: 0;
-}
-
 /* 列表末尾留一点呼吸空间（遮挡问题已由 .toc-list 的 padding-bottom 解决） */
 .toc-list-footer { height: 8px; }
 

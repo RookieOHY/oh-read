@@ -10,7 +10,6 @@
  * - 键盘：WAI-ARIA tree 模式，单 Tab 停留点 + 方向键移动焦点
  * - 每行右侧显示页码（微信读书式），数据由 ReaderView 传入的 pageOf 提供
  * - 底部居中的小胶囊：回到顶部 / 回到当前章节 / 去底部（长目录的快速定位）
- * - 顶部「跳到第 N 章」输入框（长目录按章号直达）
  *
  * 点击语义（重要，别改回去）：
  *   箭头 = 展开/收起，文字 = 跳转。
@@ -21,7 +20,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
 import type { FoliateTocItem } from '../../types/foliate'
 import type { TocPage } from '../../core/pageNumber'
-import { matchChapterNumber, parseChapterInput } from '../../core/tocJump'
 import { Icon } from '../Icons'
 
 interface Props {
@@ -60,9 +58,6 @@ const LIST_COMPONENTS = { Footer: ListFooter }
 /** 目录少于这个长度时不显示快速定位胶囊（一屏就能看完，没必要） */
 const JUMP_MIN_ROWS = 10
 
-/** 目录少于这个长度时不显示「跳到第 N 章」（短目录直接滚更快） */
-const JUMP_FIELD_MIN_ROWS = 20
-
 /** 递归展平：只把已展开节点的子项放进行列表 */
 function flatten(items: FoliateTocItem[], expanded: Set<string>, depth = 0, prefix = ''): Omit<Row, 'page' | 'samePage'>[] {
   const rows: Omit<Row, 'page' | 'samePage'>[] = []
@@ -76,11 +71,6 @@ function flatten(items: FoliateTocItem[], expanded: Set<string>, depth = 0, pref
     }
   })
   return rows
-}
-
-/** 目录条目总数（含未展开的子项）—— 决定是否显示「跳到第 N 章」 */
-function countItems(items: FoliateTocItem[]): number {
-  return items.reduce((n, item) => n + 1 + (item.subitems?.length ? countItems(item.subitems) : 0), 0)
 }
 
 /** 建 href → 祖先 key 列表的映射，用于定位当前项时自动展开 */
@@ -101,8 +91,6 @@ export default function TocView({ toc, currentHref, onNavigate, pageOf }: Props)
   const virtuosoRef = useRef<VirtuosoHandle>(null)
 
   const ancestorMap = useMemo(() => buildAncestorMap(toc), [toc])
-  /** 条目总数（含未展开的子项）：判断是不是长目录 */
-  const totalItems = useMemo(() => countItems(toc), [toc])
 
   /**
    * 展开集合：初始只展开「当前章节的祖先」，之后完全交给用户。
@@ -118,9 +106,6 @@ export default function TocView({ toc, currentHref, onNavigate, pageOf }: Props)
   )
   /** 键盘焦点所在行（aria-activedescendant 跟随它） */
   const [focusIndex, setFocusIndex] = useState(0)
-  /** 「跳到第 N 章」输入 */
-  const [jumpText, setJumpText] = useState('')
-  const [jumpMiss, setJumpMiss] = useState(false)
 
   /** 展平 + 挂上页码（与上一行同页的淡显，避免「169 169 169」看着像坏了） */
   const rows = useMemo(() => {
@@ -175,20 +160,6 @@ export default function TocView({ toc, currentHref, onNavigate, pageOf }: Props)
     setFocusIndex(target)
   }, [rows.length])
 
-  /** 「跳到第 N 章」：按行首章号匹配，命中就滚过去 */
-  const runJump = useCallback(() => {
-    const n = parseChapterInput(jumpText)
-    if (n == null) return
-    const index = rows.findIndex(r => matchChapterNumber(r.item.label ?? '', n))
-    if (index >= 0) {
-      jumpTo(index)
-      setJumpText('')
-      setJumpMiss(false)
-    } else {
-      setJumpMiss(true)
-    }
-  }, [jumpText, rows, jumpTo])
-
   /** WAI-ARIA tree 键盘导航：只认容器上的按键，统一处理翻页键（阻止冒泡到阅读器） */
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     let next = activeIndex
@@ -239,29 +210,6 @@ export default function TocView({ toc, currentHref, onNavigate, pageOf }: Props)
 
   return (
     <div className="toc-pane-body">
-      {/* 长目录：按章号直达（短目录用不着，直接滚更快） */}
-      {totalItems >= JUMP_FIELD_MIN_ROWS && (
-        <div className={`toc-jump-field ${jumpMiss ? 'miss' : ''}`}>
-          <input
-            type="text"
-            inputMode="numeric"
-            value={jumpText}
-            placeholder="跳到第 N 章"
-            aria-label="跳到第 N 章"
-            onChange={e => {
-              setJumpText(e.target.value)
-              setJumpMiss(false)
-            }}
-            onKeyDown={e => {
-              // 别让输入框里的方向键/回车冒泡到目录的键盘导航
-              e.stopPropagation()
-              if (e.key === 'Enter') runJump()
-            }}
-          />
-          {jumpMiss && <span className="toc-jump-miss">没有这一章</span>}
-        </div>
-      )}
-
       <div
         className="toc-list"
         role="tree"
