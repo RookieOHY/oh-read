@@ -28,7 +28,7 @@ import type { BookSearchState } from './useBookSearch'
 
 type DrawerTab = 'search' | 'toc' | 'ai'
 
-/** 标签定义：图标在上、文字在下（与选择操作条同一约定） */
+/** 标签定义：图标即标签，文字只用于 aria-label / title */
 const DRAWER_TABS: { id: DrawerTab; label: string; icon: IconName }[] = [
   { id: 'search', label: '搜本书', icon: 'search' },
   { id: 'toc', label: '目录', icon: 'toc' },
@@ -112,11 +112,12 @@ export default function ReaderDrawer({
                   id={`toc-tab-${item.id}`}
                   aria-selected={tab === item.id}
                   aria-controls={`toc-panel-${item.id}`}
+                  aria-label={item.label}
+                  title={item.label}
                   className={`toc-tab ${tab === item.id ? 'active' : ''}`}
                   onClick={() => setTab(item.id)}
                 >
                   <Icon name={item.icon} size={17} />
-                  <span>{item.label}</span>
                 </button>
               ))}
             </div>

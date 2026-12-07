@@ -1094,7 +1094,7 @@ html.tauri .traffic-lights {
   to { transform: translateX(0); }
 }
 
-/* 抽屉顶部：三图标胶囊（搜本书 / 目录 / AI 大纲）+ 关闭按钮 */
+/* 抽屉顶部三图标胶囊（搜本书 / 目录 / AI 大纲）+ 关闭按钮：图标即标签，文字在 tooltip/aria-label 里 */
 .toc-drawer-head {
   position: relative;
   display: flex;
@@ -1132,19 +1132,14 @@ html.tauri .traffic-lights {
   background: var(--bg-hover);
 }
 
-/* 标签文字不折行：窄窗口下宁可整组被 max-width 截，也不拆成两行 */
-.toc-tab { white-space: nowrap; }
-
-/* 标签统一「图标在上、文字在下」（与选择操作条同一约定，禁止改回横排） */
+/* 标签只有图标（文字进 aria-label/title，窄抽屉不占地方） */
 .toc-tab {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  padding: 4px 10px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
   border-radius: 9px;
-  font-size: 10px;
-  line-height: 1.2;
   color: var(--text-secondary);
   transition: background 120ms ease, color 120ms ease;
 }
