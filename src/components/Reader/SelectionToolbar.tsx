@@ -172,7 +172,8 @@ export function SelectionToolbar({
           aria-label={item.label}
           onClick={() => run(item.id)}
         >
-          <Icon name={item.icon} size={20} strokeWidth={1.6} />
+          {/* Lucide 的路径按 2.0 线宽设计，20px 下压到 1.75 才与自绘图标等重 */}
+          <Icon name={item.icon} size={20} strokeWidth={1.75} />
           <span>{item.label}</span>
         </button>
       ))}
