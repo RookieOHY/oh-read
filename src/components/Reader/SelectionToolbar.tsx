@@ -3,7 +3,9 @@
  *   1. 微信读书式工具栏（复制 / 马克笔 / 波浪线 / 直线 / 写想法 / AI问书）
  *   2. 笔记面板（写想法、点已有标注时打开）
  *
- * 形态参考微信读书：深色圆角横条、图标在上文字在下、底边一个指向选区的三角尖。
+ * 形态参考微信读书：六个动作、图标在上文字在下、底边一个指向选区的三角尖。
+ * 外观不另起一套深色皮肤，直接用 App 自己的菜单语言（毛玻璃 + 分隔线 + 系统明暗），
+ * 与右键菜单、目录抽屉保持同一套材质。
  * 三角尖锚在**首行 / 末行的中点**（包围盒中心可能落在行间空白上，会指偏），
  * 贴到窗口边界导致三角滑出弹层时把尖藏起来。
  *
@@ -25,7 +27,7 @@ import type { EditingTarget, PendingSelection, SelectionGeometry } from './useAn
 /** 标题栏下沿再留 8px：浮层不允许盖住窗口标题栏 */
 const TOP_MIN = 60
 const EDGE = 8
-const GAP = 10
+const GAP = 13
 
 const BAR_W = 384
 const BAR_H = 68
@@ -39,7 +41,7 @@ const ACTIONS: { id: string; label: string; icon: IconName }[] = [
   { id: 'squiggly', label: '波浪线', icon: 'squiggly' },
   { id: 'underline', label: '直线', icon: 'underline' },
   { id: 'thought', label: '写想法', icon: 'thought' },
-  { id: 'ai', label: 'AI问书', icon: 'search' },
+  { id: 'ai', label: 'AI问书', icon: 'ai' },
 ]
 
 /** 窗口尺寸变化时重算位置（不重算会飘在原地） */
@@ -106,6 +108,7 @@ async function copyText(text: string): Promise<boolean> {
 
 /**
  * 选区工具栏。
+ * 动作与排布参考微信读书，材质沿用 App 菜单（毛玻璃 + 系统明暗）。
  * 挂在 selection 上，选区一没（点外面 / 换章 / 滚出视口）就整个卸载。
  */
 export function SelectionToolbar({
@@ -169,7 +172,7 @@ export function SelectionToolbar({
           aria-label={item.label}
           onClick={() => run(item.id)}
         >
-          <Icon name={item.icon} size={22} strokeWidth={1.7} />
+          <Icon name={item.icon} size={20} strokeWidth={1.6} />
           <span>{item.label}</span>
         </button>
       ))}
