@@ -19,6 +19,8 @@ import { applyReaderTheme } from '../../core/readerTheme'
 import ReaderDrawer from './ReaderDrawer'
 import SearchNav from './SearchNav'
 import { useBookSearch } from './useBookSearch'
+import { useAnnotations } from './useAnnotations'
+import { NoteEditor, SelectionToolbar } from './SelectionToolbar'
 import { Icon } from '../Icons'
 
 interface Props {
@@ -28,9 +30,17 @@ interface Props {
   /** 目录抽屉开关（提升到 App：原生菜单 ⌘⇧T 与这里共用同一状态） */
   tocOpen: boolean
   onTocOpenChange: (open: boolean) => void
+  /** 底部轻量提示（复制成功 / AI 占位等） */
+  onNotify: (text: string) => void
 }
 
-export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: Props) {
+export default function ReaderView({
+  book,
+  onBack,
+  tocOpen,
+  onTocOpenChange,
+  onNotify,
+}: Props) {
   /** foliate-view 元素的挂载容器 */
   const containerRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<any>(null)
@@ -58,6 +68,20 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
    * 面板随抽屉卸载，状态放它那儿的话「关掉再打开」「点第 3 条想找第 4 条」都要重搜。
    */
   const search = useBookSearch(getView)
+
+  /** 当前章节名（建标注时记下来）：relocate 写 ref，读取方拿稳定回调 */
+  const currentLabelRef = useRef('')
+  const getCurrentLabel = useCallback(() => currentLabelRef.current, [])
+
+  /** 标注：列表状态 + foliate 绘制 + 选区识别（浮层见 SelectionToolbar） */
+  const annotations = useAnnotations({ getView, getCurrentLabel })
+  /**
+   * 打开书籍的 effect 只用这两个入口，先解构成局部常量。
+   * annotations 本身每次渲染都是新对象，直接写 `annotations.attach`
+   * 会让规则要求把整个对象加进依赖 —— 那样书会反复重开。
+   */
+  const attachAnnotations = annotations.attach
+  const detachAnnotations = annotations.detach
 
   /**
    * 最新的 Esc 判定（实现在 closeDrawer 之后赋值）。
@@ -100,6 +124,9 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
 
         view = document.createElement('foliate-view')
         viewRef.current = view
+        // 标注要在 open 之前挂上监听：章节一加载就会发 create-overlay，
+        // 晚一步就漏掉第一屏的标注
+        attachAnnotations(view, book.hash)
 
         // relocate = 阅读位置变化：换算全书比例并节流保存
         view.addEventListener('relocate', (e: any) => {
@@ -107,6 +134,8 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
           const { index, fraction, tocItem } = e.detail
           // 当前章节 href → 目录高亮（foliate 的 progress 引擎随 relocate 给出）
           if (tocItem?.href) setCurrentHref(tocItem.href)
+          // 章节名 → 标注记录（建标注时存下来）
+          if (tocItem?.label) currentLabelRef.current = tocItem.label
           // 章节权重表（打开后可用）：把"章内比例"换算成"全书比例"
           const sections: number[] = view.getSectionFractions?.() ?? []
           const start = sections[index] ?? 0
@@ -184,6 +213,8 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
     return () => {
       cancelled = true
       window.removeEventListener('keydown', onKey)
+      // 标注先摘：之后章节再发事件也不会往已卸载的状态里写
+      detachAnnotations()
       // 退出阅读（按钮 / Esc / 菜单「返回书架」任何路径）都补写最后一次进度：
       // 节流可能吞掉最后几页，这里用最近一次 relocate 快照无条件落盘
       const snapshot = lastDetailRef.current
@@ -207,7 +238,7 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
       bookObjRef.current = null
       viewRef.current = null
     }
-  }, [book.id])
+  }, [book.id, attachAnnotations, detachAnnotations])
 
   /** 关闭抽屉并把焦点还给书页（× / 蒙层 / Esc / 跳转后都走这里） */
   const closeDrawer = useCallback(() => {
@@ -216,14 +247,25 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
   }, [onTocOpenChange])
 
   /**
-   * Esc 的完整判定：目录 → 返回书架。
+   * Esc 的完整判定：浮层 → 目录 → 返回书架。
    * window 与章节 iframe 两处共用，所以把最新一份挂到 ref 上
    * （iframe 那份是在只跑一次的 effect 里绑的，闭包会陈旧）。
    */
+  const selection = annotations.selection
+  const editing = annotations.editing
+  const dismissAnnotation = annotations.dismiss
+  const focusAnnotationOrigin = annotations.focusOrigin
+
   const escAction = useCallback(() => {
+    // 浮层开着先收浮层（点外面也能收，Esc 是键盘用户的等价出口）
+    if (selection || editing) {
+      dismissAnnotation()
+      focusAnnotationOrigin()
+      return
+    }
     if (tocOpen) closeDrawer()
     else onBack()
-  }, [tocOpen, closeDrawer, onBack])
+  }, [selection, editing, dismissAnnotation, focusAnnotationOrigin, tocOpen, closeDrawer, onBack])
 
   // 每次提交后刷新 ref（渲染期间写 ref 会让 React 无法判断该不该重渲染）
   useEffect(() => {
@@ -319,6 +361,40 @@ export default function ReaderView({ book, onBack, tocOpen, onTocOpenChange }: P
           onPrev={search.prev}
           onNext={search.next}
           onClose={search.clear}
+        />
+      )}
+
+      {/* 选中文字工具栏：微信读书式（复制 / 马克笔 / 波浪线 / 直线 / 写想法 / AI问书） */}
+      {selection && (
+        <SelectionToolbar
+          selection={selection}
+          onCopy={ok => onNotify(ok ? '已复制' : '复制失败')}
+          onMark={style => {
+            void annotations.addMark(style).finally(() => annotations.focusOrigin())
+          }}
+          onThought={() => void annotations.addMark('underline', true)}
+          onAi={() => {
+            onNotify('AI 问书即将支持')
+            annotations.dismiss()
+            annotations.focusOrigin()
+          }}
+          onDismiss={annotations.dismiss}
+        />
+      )}
+
+      {/* 笔记面板：写想法 / 点已有标注时打开；key = 标注 id 换一条就重置草稿 */}
+      {editing && (
+        <NoteEditor
+          key={editing.annotation.id}
+          target={editing}
+          onChangeNote={note => void annotations.setNote(editing.annotation.id, note)}
+          onDelete={() =>
+            void annotations.remove(editing.annotation.id).finally(() => annotations.focusOrigin())
+          }
+          onClose={() => {
+            annotations.dismiss()
+            annotations.focusOrigin()
+          }}
         />
       )}
 

@@ -1,9 +1,9 @@
 /**
- * 标注数据模型 —— 高亮 / 书签 / 挂在高亮上的笔记
+ * 标注数据模型 —— 正文标注 / 书签 / 挂在标注上的笔记
  *
  * 形态（已定）：
- *   - 高亮：选中一段原文 → 存一个 CFI 位置 + 颜色
- *   - 笔记：不独立存在，挂在某个高亮上（note 字段）
+ *   - 标注：选中一段原文 → 存一个 CFI 位置 + 画笔样式（马克笔 / 波浪线 / 直线）
+ *   - 笔记：不独立存在，挂在某个标注上（note 字段）
  *   - 书签：记一个位置（当前页），不依赖选区
  *
  * 位置一律存 foliate 的 CFI 字符串：
@@ -17,11 +17,19 @@
  *
  * 颜色存 id 不存色值：
  *   明暗两套色板要跟着系统外观走，存色值会把某个模式的颜色写死。
- *   真正取色在绘制时做（见 ReaderView 的 draw-annotation）。
+ *   真正取色在绘制时做（见 useAnnotations 的 draw-annotation 处理）。
  */
 
-/** 标注类型：高亮（可带笔记）与书签（纯位置） */
+/** 标注类型：正文标注（可带笔记）与书签（纯位置） */
 export type AnnotationKind = 'highlight' | 'bookmark'
+
+/**
+ * 正文画笔样式（与微信读书的「马克笔 / 波浪线 / 直线」对应）：
+ *   marker   —— 半透明色块（Overlayer.highlight）
+ *   squiggly —— 波浪下划线（Overlayer.squiggly）
+ *   underline —— 直线下划线（Overlayer.underline）
+ */
+export type AnnotationStyle = 'marker' | 'squiggly' | 'underline'
 
 /** 高亮色板 id（Apple 备注那几支笔的颜色） */
 export type HighlightColorId = 'yellow' | 'green' | 'blue' | 'pink' | 'purple' | 'red'
@@ -35,11 +43,13 @@ export interface Annotation {
   kind: AnnotationKind
   /** foliate CFI —— 跳转与重绘都靠它 */
   value: string
-  /** 高亮颜色；书签为 null（书签不涂色，用图标区分） */
+  /** 画笔样式；书签不使用 */
+  style: AnnotationStyle
+  /** 颜色；书签为 null（书签不涂色，用图标区分） */
   color: HighlightColorId | null
-  /** 挂在高亮上的笔记正文；没有则为空串 */
+  /** 挂在标注上的笔记正文；没有则为空串 */
   note: string
-  /** 建高亮/书签时截下的原文（列表里当摘要显示，跳转失败时也有上下文） */
+  /** 建标注/书签时截下的原文（列表里当摘要显示，跳转失败时也有上下文） */
   excerpt: string
   /** 章节名（列表分组与显示用，取自 relocate 的 tocItem.label） */
   label: string
@@ -70,25 +80,9 @@ export function getHighlightColor(id: string | null | undefined): HighlightColor
   return HIGHLIGHT_COLORS.find(c => c.id === id) ?? HIGHLIGHT_COLORS[0]
 }
 
-/**
- * 色块上那个 ✓ 用什么墨色（Readest 用 `text-base-content`，我们按亮度现算）。
- *
- * 六支笔都是亮色，但亮的程度差很多：黄/绿要黑勾，蓝/粉/紫/红要白勾。
- * 用相对亮度判，别写死某一支的颜色 —— 以后换色板不用回来改这里。
- * 对比度只需「看得见」，状态本身由 aria-pressed 承担，不依赖这个勾的对比度。
- */
-export function highlightInk(hex: string): string {
-  const n = Number.parseInt(hex.slice(1), 16)
-  if (!Number.isFinite(n)) return '#ffffff'
-  const channel = (v: number) => {
-    const s = v / 255
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-  }
-  const luminance =
-    0.2126 * channel((n >> 16) & 255) +
-    0.7152 * channel((n >> 8) & 255) +
-    0.0722 * channel(n & 255)
-  return luminance > 0.4 ? '#1c1c1e' : '#ffffff'
+/** 各画笔的默认颜色：马克笔用黄，线条类用蓝（与微信读书同一直觉） */
+export function defaultColorForStyle(style: AnnotationStyle): HighlightColorId {
+  return style === 'marker' ? 'yellow' : 'blue'
 }
 
 /** 建一条新标注（时间戳由这里统一打，调用方不用关心） */
@@ -96,18 +90,24 @@ export function createAnnotation(input: {
   hash: string
   kind: AnnotationKind
   value: string
+  style?: AnnotationStyle
   color?: HighlightColorId | null
   excerpt?: string
   label?: string
   now?: number
 }): Annotation {
   const now = input.now ?? Date.now()
+  const style = input.style ?? 'marker'
   return {
     id: crypto.randomUUID(),
     hash: input.hash,
     kind: input.kind,
     value: input.value,
-    color: input.kind === 'bookmark' ? null : (input.color ?? 'yellow'),
+    style,
+    color:
+      input.kind === 'bookmark'
+        ? null
+        : (input.color ?? defaultColorForStyle(style)),
     note: '',
     excerpt: input.excerpt ?? '',
     label: input.label ?? '',

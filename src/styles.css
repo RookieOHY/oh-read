@@ -18,7 +18,7 @@
 
   /*
    * 高亮涂色的不透明度。foliate 的 Overlayer.highlight 会读这个变量
-   * （读不到就回落到它自己的 0.3），取色胶囊、编辑面板、搜索命中共用一份，
+   * （读不到就回落到它自己的 0.3），正文马克笔与搜索命中共用一份，
    * 所以要挂在 :root 上 —— 书页的 overlayer SVG 就在主文档里，能继承到。
    */
   --overlayer-highlight-opacity: 0.4;
@@ -859,6 +859,162 @@ html.tauri .traffic-lights {
 .reader-loading button {
   color: var(--accent);
   font-size: 14px;
+}
+
+/* ---- 选中文字工具栏 / 笔记面板（微信读书式） ----
+   两块都是 fixed 定位，坐标由 SelectionToolbar 按选区矩形现算；
+   data-annot-ui 是 useAnnotations 判断「点在外面」的依据。 */
+@keyframes selection-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .selection-toolbar, .note-editor { animation: none; }
+}
+
+/* 深色工具栏在明暗两套外观下都保持同一形态（微信读书同款辨识度） */
+.selection-toolbar {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 8px 6px;
+  border-radius: 12px;
+  background: rgba(58, 58, 60, 0.97);
+  color: #fff;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  animation: selection-in 120ms ease;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.selection-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 2px 0;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 1.2;
+  color: rgba(255, 255, 255, 0.92);
+  transition: background 120ms ease, transform 120ms ease;
+}
+
+.selection-item:hover { background: rgba(255, 255, 255, 0.1); }
+.selection-item:active { transform: scale(0.94); }
+.selection-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 指向选区的三角尖：和工具栏同色，dir=up 表示工具栏在上、尖朝下 */
+.selection-tip {
+  position: absolute;
+  width: 0;
+  height: 0;
+  margin-left: -7px; /* left 是锚点 x，三角要以它为中心 */
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  pointer-events: none;
+}
+
+.selection-tip[data-dir='up'] {
+  bottom: -7px;
+  border-top: 7px solid rgba(58, 58, 60, 0.97);
+}
+
+.selection-tip[data-dir='down'] {
+  top: -7px;
+  border-bottom: 7px solid rgba(58, 58, 60, 0.97);
+}
+
+/* 笔记面板 */
+.note-editor {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--menu-bg);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.2), 0 0 0 0.5px var(--separator);
+  animation: selection-in 140ms ease;
+  outline: none;
+}
+
+.note-editor-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.note-editor-excerpt {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.note-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.note-icon-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+.note-input {
+  min-height: 66px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  resize: none;
+  outline: none;
+}
+
+.note-input::placeholder { color: var(--text-secondary); }
+.note-input:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+
+.note-editor-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.note-text-btn {
+  font-size: 13px;
+  padding: 4px 10px;
+  border-radius: 7px;
+}
+
+.note-text-btn:hover { background: var(--bg-hover); }
+.note-text-btn.danger { color: #d70015; }
+.note-text-btn.primary { color: var(--accent); font-weight: 600; }
+
+@media (prefers-color-scheme: dark) {
+  .note-text-btn.danger { color: #ff6961; }
 }
 
 /* ---- 阅读器目录抽屉 ---- */

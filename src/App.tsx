@@ -322,6 +322,7 @@ export default function App() {
           onBack={closeReader}
           tocOpen={tocOpen}
           onTocOpenChange={setTocOpen}
+          onNotify={text => setToast({ kind: 'info', text })}
         />
       ) : (
         <div className={`workspace ${sidebarOpen ? '' : 'no-sidebar'}`}>

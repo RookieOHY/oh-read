@@ -33,6 +33,12 @@ export type IconName =
   | 'locate'
   /** 目录折叠箭头（指向右，展开时旋转 90°） */
   | 'chevron'
+  /** 选区工具栏：复制 / 马克笔 / 波浪线 / 直线 / 写想法 */
+  | 'copy'
+  | 'marker'
+  | 'squiggly'
+  | 'underline'
+  | 'thought'
 
 const iconPaths: Record<IconName, ReactNode> = {
   books: (
@@ -155,6 +161,41 @@ const iconPaths: Record<IconName, ReactNode> = {
   ),
   /** 折叠箭头：指向右（展开态由 CSS 旋转 90°） */
   chevron: <path d="M9.5 6 15.5 12 9.5 18" />,
+  /** 复制：两张叠放的纸 */
+  copy: (
+    <>
+      <rect x="8" y="8" width="12" height="13" rx="2.5" />
+      <path d="M16 8V5.5A2.5 2.5 0 0 0 13.5 3h-8A2.5 2.5 0 0 0 3 5.5v9A2.5 2.5 0 0 0 5.5 17H8" />
+    </>
+  ),
+  /** 马克笔：字母 A + 半透明色块 */
+  marker: (
+    <>
+      <rect x="5" y="9" width="14" height="9" rx="1" fill="currentColor" stroke="none" opacity="0.28" />
+      <path d="M8 17.5 12 4.5l4 13M9.6 13h4.8" />
+    </>
+  ),
+  /** 波浪线：字母 A + 波浪下划线 */
+  squiggly: (
+    <>
+      <path d="M8 15 12 4l4 11M9.6 11h4.8" />
+      <path d="M4 20c1.6-1.6 3.2-1.6 4.8 0s3.2 1.6 4.8 0 3.2-1.6 4.8 0" />
+    </>
+  ),
+  /** 直线：字母 A + 下划线 */
+  underline: (
+    <>
+      <path d="M8 14.5 12 4l4 10.5M9.6 10h4.8" />
+      <path d="M4.5 19.5h15" />
+    </>
+  ),
+  /** 写想法：带笔的对话气泡 */
+  thought: (
+    <>
+      <path d="M21 11.5a8 8 0 0 1-8 8H8l-5 3 1.4-4.3A8 8 0 0 1 12.5 3.5 8 8 0 0 1 21 11.5z" />
+      <path d="m12 13.5.2-1.8 3.9-3.9a1.2 1.2 0 0 1 1.7 1.7l-3.9 3.9z" />
+    </>
+  ),
 }
 
 export function Icon({

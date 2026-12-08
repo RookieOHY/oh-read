@@ -24,8 +24,9 @@ const base = {
 }
 
 describe('createAnnotation', () => {
-  it('高亮默认黄色，带时间戳与空笔记', () => {
+  it('高亮默认黄色、马克笔样式，带时间戳与空笔记', () => {
     const a = createAnnotation({ ...base, kind: 'highlight', now: 1000 })
+    expect(a.style).toBe('marker')
     expect(a.color).toBe('yellow')
     expect(a.note).toBe('')
     expect(a.createdAt).toBe(1000)
@@ -33,9 +34,12 @@ describe('createAnnotation', () => {
     expect(a.id).toMatch(/^[0-9a-f-]{36}$/)
   })
 
-  it('书签不涂色（用图标区分），显式传色也会被纠正', () => {
-    const a = createAnnotation({ ...base, kind: 'bookmark', color: 'blue', now: 1 })
-    expect(a.color).toBeNull()
+  it('线条类画笔默认用蓝色，书签不涂色', () => {
+    const squiggly = createAnnotation({ ...base, kind: 'highlight', style: 'squiggly', now: 1 })
+    expect(squiggly.style).toBe('squiggly')
+    expect(squiggly.color).toBe('blue')
+    const bookmark = createAnnotation({ ...base, kind: 'bookmark', color: 'blue', now: 1 })
+    expect(bookmark.color).toBeNull()
   })
 
   it('同一次 now 让 createdAt 与 updatedAt 相等', () => {
