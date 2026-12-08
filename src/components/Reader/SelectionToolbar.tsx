@@ -29,7 +29,7 @@ const TOP_MIN = 60
 const EDGE = 8
 const GAP = 13
 
-const BAR_W = 384
+const BAR_W = 372
 const BAR_H = 68
 const EDITOR_W = 292
 const EDITOR_H = 196
@@ -172,8 +172,8 @@ export function SelectionToolbar({
           aria-label={item.label}
           onClick={() => run(item.id)}
         >
-          {/* Lucide 的路径按 2.0 线宽设计，20px 下压到 1.75 才与自绘图标等重 */}
-          <Icon name={item.icon} size={20} strokeWidth={1.75} />
+          {/* Lucide 路径按 2.0 线宽设计；22px 下 1.75 约合 1.6px，与自绘图标等重 */}
+          <Icon name={item.icon} size={22} strokeWidth={1.75} />
           <span>{item.label}</span>
         </button>
       ))}
