@@ -850,9 +850,16 @@ html.tauri .traffic-lights {
     0 14px 36px rgba(0, 0, 0, 0.24);
   transform: translateY(-50%);
   animation: type-dock-in 180ms cubic-bezier(0.32, 0.72, 0, 1);
+  transition: opacity 420ms ease;
   user-select: none;
   -webkit-user-select: none;
 }
+
+/* 静止 3 秒后淡出；仍可点击，指针移入 / 键盘聚焦立刻恢复 */
+.type-dock.idle { opacity: 0.35; }
+
+.type-dock.idle:hover,
+.type-dock.idle:focus-within { opacity: 1; }
 
 @keyframes type-dock-in {
   from { opacity: 0; transform: translate(8px, -50%); }
@@ -931,6 +938,7 @@ html.tauri .traffic-lights {
 
 @media (prefers-reduced-motion: reduce) {
   .type-dock, .type-pop { animation: none; }
+  .type-dock { transition: none; }
 }
 
 .type-pop-head {

@@ -6,6 +6,7 @@
  * 交互：跟随书籍开关直接切换（蓝色为开），其余四项各有一个弹出层。
  */
 
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { Icon, type IconName } from '../Icons'
 import {
@@ -19,6 +20,9 @@ import {
 
 /** 胶囊里可展开的四组设置（跟随书籍是直接开关，不在此列） */
 export type TypeSection = 'fontSize' | 'lineHeight' | 'margin' | 'fontFamily'
+
+/** 无操作多久后淡出（毫秒） */
+const IDLE_MS = 3000
 
 interface Props {
   value: ReaderTypography
@@ -82,20 +86,76 @@ export default function TypographyDock({
     <p className="type-pop-hint">调整后改用自定义排版</p>
   ) : null
 
+  /**
+   * 静止 3 秒后淡出成半透明，pointerenter / focus / 打开弹层时立即恢复。
+   * 鼠标悬停期间不淡出——否则用户正要点按钮时它先暗下去。
+   */
+  const [idle, setIdle] = useState(false)
+  const idleTimer = useRef<number | undefined>(undefined)
+  const hovering = useRef(false)
+  /** 当前是否有弹层展开（给定时器用，避免闭包读到旧值） */
+  const sectionRef = useRef(section)
+
+  useEffect(() => {
+    sectionRef.current = section
+  }, [section])
+
+  const scheduleIdle = useCallback(() => {
+    window.clearTimeout(idleTimer.current)
+    if (hovering.current || sectionRef.current) return
+    idleTimer.current = window.setTimeout(() => {
+      if (!sectionRef.current) setIdle(true)
+    }, IDLE_MS)
+  }, [])
+
+  const wake = useCallback(() => {
+    setIdle(false)
+    scheduleIdle()
+  }, [scheduleIdle])
+
+  // 弹层开着时不淡出；收起后重新开始 3 秒计时。
+  // 这里只排定时器，不直接 setState，避免 effect 里同步改状态触发级联渲染。
+  useEffect(() => {
+    window.clearTimeout(idleTimer.current)
+    if (section) return
+    scheduleIdle()
+    return () => window.clearTimeout(idleTimer.current)
+  }, [section, scheduleIdle])
+
+  /** 点胶囊里的按钮先「唤醒」，再切设置组（键盘激活也走这条） */
+  const changeSection = useCallback(
+    (next: TypeSection | null) => {
+      wake()
+      onSectionChange(next)
+    },
+    [wake, onSectionChange],
+  )
+
+  const dimmed = idle && !section
+
   return (
     <div
-      className="type-dock"
+      className={`type-dock ${dimmed ? 'idle' : ''}`}
       role="toolbar"
       aria-label="排版"
       aria-orientation="vertical"
       ref={dockRef}
+      onPointerEnter={() => {
+        hovering.current = true
+        wake()
+      }}
+      onPointerLeave={() => {
+        hovering.current = false
+        scheduleIdle()
+      }}
+      onFocusCapture={wake}
     >
       <DockSection
         id="fontSize"
         label="字号"
         icon="fontSize"
         section={section}
-        onSectionChange={onSectionChange}
+        onSectionChange={changeSection}
       >
         <div className="type-pop-head">
           <span className="type-label">字号</span>
@@ -129,7 +189,7 @@ export default function TypographyDock({
         label="行距"
         icon="lineSpacing"
         section={section}
-        onSectionChange={onSectionChange}
+        onSectionChange={changeSection}
       >
         <div className="type-pop-head">
           <label className="type-label" htmlFor="dock-line-height">
@@ -154,7 +214,7 @@ export default function TypographyDock({
         label="页边距"
         icon="margins"
         section={section}
-        onSectionChange={onSectionChange}
+        onSectionChange={changeSection}
       >
         <div className="type-pop-head">
           <label className="type-label" htmlFor="dock-margin">
@@ -179,7 +239,7 @@ export default function TypographyDock({
         label="字体"
         icon="type"
         section={section}
-        onSectionChange={onSectionChange}
+        onSectionChange={changeSection}
       >
         <div className="type-pop-head">
           <span className="type-label">字体</span>
