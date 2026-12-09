@@ -3,7 +3,16 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { READER_CONTENT_CSS, applyReaderTheme } from './readerTheme'
+import { READER_CONTENT_CSS, applyReaderTheme, buildReaderCss } from './readerTheme'
+import { defaultTypography, type ReaderTypography } from './typography'
+
+const customTypography = (): ReaderTypography => ({
+  ...defaultTypography('zh'),
+  followBook: false,
+  fontSize: 20,
+  lineHeight: 1.8,
+  margin: 40,
+})
 
 describe('READER_CONTENT_CSS', () => {
   it('只在系统深色时生效（浅色外观不碰书的原样式）', () => {
@@ -41,5 +50,48 @@ describe('applyReaderTheme', () => {
     expect(() => applyReaderTheme(null)).not.toThrow()
     expect(() => applyReaderTheme(undefined)).not.toThrow()
     expect(() => applyReaderTheme({})).not.toThrow()
+  })
+})
+
+describe('buildReaderCss', () => {
+  it('跟随书籍排版时只注入深色外观，不碰字号/行距/缩进', () => {
+    const css = buildReaderCss(defaultTypography('zh'))
+    expect(css).toBe(READER_CONTENT_CSS)
+    expect(css).not.toContain('text-indent')
+  })
+
+  it('自定义排版注入字号、行高、缩进、段距与两端对齐', () => {
+    const css = buildReaderCss(customTypography())
+    expect(css).toContain('font-size: 20px !important')
+    expect(css).toContain('line-height: 1.8 !important')
+    expect(css).toContain('text-indent: 2em !important')
+    expect(css).toContain('margin: 0 0 0.4em 0 !important')
+    expect(css).toContain('text-align: justify !important')
+    // 深色外观仍然保留
+    expect(css).toContain('@media (prefers-color-scheme: dark)')
+  })
+
+  it('西文不缩进，并开启断词', () => {
+    const css = buildReaderCss({
+      ...defaultTypography('en'),
+      followBook: false,
+    })
+    expect(css).toContain('text-indent: 0em !important')
+    expect(css).toContain('hyphens: auto !important')
+  })
+
+  it('选定字体时压过出版社字体；跟随书籍时不写 font-family', () => {
+    const serif = buildReaderCss({ ...customTypography(), fontFamily: 'serif' })
+    expect(serif).toContain('font-family: "Songti SC"')
+    expect(buildReaderCss(customTypography())).not.toContain('font-family: "Songti SC"')
+  })
+
+  it('滚动流（TXT）用 body 内边距补上下留白，分页流交给 renderer margin', () => {
+    const scrolled = buildReaderCss(customTypography(), { scrolled: true })
+    expect(scrolled).toContain('padding-top: 40px !important')
+    expect(scrolled).toContain('padding-bottom: 40px !important')
+
+    const paginated = buildReaderCss(customTypography(), { scrolled: false })
+    expect(paginated).not.toContain('padding-top')
   })
 })

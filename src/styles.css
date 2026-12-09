@@ -15,6 +15,8 @@
   --separator: rgba(0, 0, 0, 0.1);
   /* 右键菜单毛玻璃底色（亮色） */
   --menu-bg: rgba(248, 248, 250, 0.82);
+  /* 菜单材质的不透明近似色：浮在正文上方时用它，避免 iframe 文字透上来 */
+  --menu-solid: #f8f8fa;
 
   /*
    * 高亮涂色的不透明度。foliate 的 Overlayer.highlight 会读这个变量
@@ -53,6 +55,7 @@
     --separator: rgba(255, 255, 255, 0.12);
     /* 右键菜单毛玻璃底色（暗色） */
     --menu-bg: rgba(44, 44, 46, 0.82);
+    --menu-solid: #2c2c2e;
   }
 }
 
@@ -797,6 +800,8 @@ html.tauri .traffic-lights {
   flex-shrink: 0;
   /* 书名要按窗口居中（macOS 原生标题栏的摆法），脱离 flex 流单独定位 */
   position: relative;
+  /* 排版面板从这条栏往下展开，必须盖住后面的书页 */
+  z-index: 20;
 }
 
 /* 书名：绝对居中于窗口，不参与左右两组控件的排布；
@@ -819,6 +824,155 @@ html.tauri .traffic-lights {
   font-size: 12px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
+}
+
+/* ---- 排版面板（Aa） ----
+   从阅读页顶栏右侧展开；材质与右键菜单/选区工具栏一致，
+   系统深色时靠 CSS 变量自动跟随，不单独维护深色皮肤。 */
+.type-panel {
+  position: fixed;
+  top: calc(var(--titlebar-height) + 6px);
+  right: calc(var(--space) * 2);
+  z-index: 30;
+  width: 320px;
+  /* 窄窗口下不顶出屏幕（Tauri 窗口最小宽度可能小于 320+边距） */
+  max-width: calc(100vw - var(--space) * 4);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  /* 与右键菜单/选区工具栏同一套材质；但面板浮在正文上方，
+     Chromium 的 backdrop-filter 不模糊 iframe 里的书页，用不透明近似色兜底 */
+  background: var(--menu-solid);
+  background: color-mix(in srgb, var(--menu-solid) 97%, transparent);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid var(--separator);
+  color: var(--text-primary);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.24);
+  animation: selection-in 120ms ease;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.type-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 26px;
+}
+
+.type-label {
+  flex: 0 0 64px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.type-row:first-child .type-label {
+  flex: 1;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.type-value {
+  width: 38px;
+  flex-shrink: 0;
+  text-align: right;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 跟随书籍排版开关 */
+.type-switch {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--bg-active);
+  transition: background 140ms ease;
+}
+
+.type-switch.on { background: var(--accent); }
+
+.type-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 140ms ease;
+}
+
+.type-switch.on .type-switch-knob { transform: translateX(16px); }
+
+/* 字号步进（A− / 数值 / A+） */
+.type-stepper {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--separator);
+  border-radius: 8px;
+}
+
+.type-stepper button {
+  min-width: 36px;
+  height: 24px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.type-stepper button:hover { background: var(--bg-hover); }
+.type-stepper button:disabled { opacity: 0.32; cursor: default; }
+.type-stepper .type-value { text-align: center; }
+
+/* 行距 / 边距滑杆 */
+.type-row input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* 字体四选一（书籍 / 宋体 / 黑体 / 楷体） */
+.type-fonts {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.type-font {
+  height: 28px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--bg-hover);
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.type-font:hover { color: var(--text-primary); }
+
+.type-font.active {
+  background: var(--accent);
+  color: #fff;
+}
+
+.type-hint {
+  padding-top: 10px;
+  border-top: 1px solid var(--separator);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-secondary);
 }
 
 /* 书页渲染区 */

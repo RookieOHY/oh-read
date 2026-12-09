@@ -41,6 +41,8 @@ export type IconName =
   | 'squiggly'
   | 'underline'
   | 'thought'
+  /** 阅读页顶栏：排版设置（Lucide `type`） */
+  | 'type'
 
 const iconPaths: Record<IconName, ReactNode> = {
   books: (
@@ -201,6 +203,14 @@ const iconPaths: Record<IconName, ReactNode> = {
       <path d="M7 11h10" />
       <path d="M7 15h6" />
       <path d="M7 7h8" />
+    </>
+  ),
+  /** 排版：Lucide `type`（大写 T 的线框） */
+  type: (
+    <>
+      <path d="M4 7V4h16v3" />
+      <path d="M9 20h6" />
+      <path d="M12 4v16" />
     </>
   ),
 }

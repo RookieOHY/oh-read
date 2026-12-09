@@ -16,12 +16,103 @@ import type { FoliateTocItem } from '../../types/foliate'
 import { detectFormat } from '../../providers/epubMeta'
 import { loadProgress, saveProgress, type ReadingProgress } from '../../core/progress'
 import { applyReaderTheme } from '../../core/readerTheme'
+import {
+  detectTypographyLanguage,
+  gapPercent,
+  loadTypography,
+  maxInlineSize,
+  normalizeTypography,
+  saveTypography,
+  type ReaderTypography,
+} from '../../core/typography'
 import ReaderDrawer from './ReaderDrawer'
 import SearchNav from './SearchNav'
 import { useBookSearch } from './useBookSearch'
 import { useAnnotations } from './useAnnotations'
 import { NoteEditor, SelectionToolbar } from './SelectionToolbar'
+import TypographyPanel from './TypographyPanel'
 import { Icon } from '../Icons'
+
+/**
+ * 当前排版参数的签名：用来避免「打开书时同步应用一次、state 更新后又应用一次」
+ * 造成的重复重新分页。
+ */
+function typographyKey(typography: ReaderTypography, scrolled: boolean): string {
+  return JSON.stringify({ ...typography, scrolled })
+}
+
+/**
+ * foliate renderer 的最小接口（只用到排版相关的少量成员）。
+ * 用结构化类型而不是 any，既避免把 vendor 的完整类型拉进来，也保留拼写检查。
+ */
+interface TypographyRenderer {
+  getAttribute?: (name: string) => string | null
+  setAttribute?: (name: string, value: string) => void
+  getBoundingClientRect?: () => DOMRect
+  render?: () => void
+  setStyles?: (styles: string) => void
+}
+
+interface TypographyView {
+  renderer?: TypographyRenderer
+}
+
+/**
+ * 把排版偏好落到 foliate renderer 上。
+ *
+ * - 字号/行距/缩进/对齐 → 经 setStyles 注入章节文档（见 core/readerTheme）
+ * - 页边距/版心宽度 → renderer 的 margin / gap / max-inline-size 属性
+ *
+ * 返回本次应用的签名（供 effect 去重）。renderer 还没创建时返回 null。
+ */
+function applyTypographyToView(
+  view: TypographyView | null | undefined,
+  typography: ReaderTypography,
+): string | null {
+  const renderer = view?.renderer
+  if (!renderer) return null
+
+  const scrolled = renderer.getAttribute?.('flow') === 'scrolled'
+  const width: number = renderer.getBoundingClientRect?.().width || window.innerWidth
+  const key = typographyKey(typography, scrolled)
+
+  if (typography.followBook) {
+    // 跟随书籍：把布局属性还原成 foliate 默认值（48px / 7% / 720px）
+    const changed =
+      (renderer.getAttribute?.('margin') ?? '48px') !== '48px' ||
+      (renderer.getAttribute?.('gap') ?? '7%') !== '7%' ||
+      (renderer.getAttribute?.('max-inline-size') ?? '720px') !== '720px'
+    if (changed) {
+      renderer.setAttribute?.('margin', '48px')
+      renderer.setAttribute?.('gap', '7%')
+      renderer.setAttribute?.('max-inline-size', '720px')
+      renderer.render?.()
+    }
+    applyReaderTheme(renderer, typography, { scrolled })
+    return key
+  }
+
+  // max-inline-size 的 attributeChangedCallback 会自己触发 render；
+  // 只有它没变时才需要手动重排（行距/字体/边距都会影响分页）
+  let reflowed = false
+  const maxInline = `${maxInlineSize(typography.fontSize, typography.language)}px`
+  if (renderer.getAttribute?.('max-inline-size') !== maxInline) {
+    renderer.setAttribute?.('max-inline-size', maxInline)
+    reflowed = true
+  }
+  if (renderer.getAttribute?.('margin') !== `${typography.margin}px`) {
+    renderer.setAttribute?.('margin', `${typography.margin}px`)
+  }
+  const gap = `${gapPercent(typography.margin, width)}%`
+  if (renderer.getAttribute?.('gap') !== gap) {
+    renderer.setAttribute?.('gap', gap)
+  }
+
+  applyReaderTheme(renderer, typography, { scrolled })
+  if (!reflowed) renderer.render?.()
+  return key
+}
+
 
 interface Props {
   book: BookRecord
@@ -62,6 +153,18 @@ export default function ReaderView({
   const [toc, setToc] = useState<FoliateTocItem[]>([])
   /** 当前章节 href（relocate 的 tocItem.href → 目录高亮） */
   const [currentHref, setCurrentHref] = useState<string | null>(null)
+  /** 排版偏好（全局按语言记忆，默认跟随书籍排版） */
+  const [typography, setTypography] = useState<ReaderTypography>(() => loadTypography('zh'))
+  /** 同步给「打开书籍」effect 里的 load 处理器（不依赖 React 渲染时机） */
+  const typographyRef = useRef(typography)
+  /** 已经落到 renderer 上的排版签名，避免重复重新分页 */
+  const appliedTypographyRef = useRef<string | null>(null)
+  /** 「Aa」排版面板开关 */
+  const [typeOpen, setTypeOpen] = useState(false)
+  const typePanelRef = useRef<HTMLDivElement>(null)
+  const typeBtnRef = useRef<HTMLButtonElement>(null)
+  /** 点书页（iframe 内）时收起排版面板；iframe 事件不冒泡到 window，要单独绑 */
+  const onDocPointerDown = useCallback(() => setTypeOpen(false), [])
 
   /**
    * 全书搜索状态放在这里（不是搜索面板里）：
@@ -173,6 +276,17 @@ export default function ReaderView({
           await view.open(book.file)
         }
 
+        // 排版偏好：按书语言取记忆值（没有记录就用该语言默认值），并在恢复进度
+        // 之前先落到 renderer 上 —— 否则会先用书籍排版算一遍页码、再重排导致位置漂移。
+        const language = detectTypographyLanguage(
+          view.book?.metadata?.language,
+          format === 'txt',
+        )
+        const nextTypography = loadTypography(language)
+        typographyRef.current = nextTypography
+        setTypography(nextTypography)
+        appliedTypographyRef.current = applyTypographyToView(view, nextTypography)
+
         // 翻页交互（参考官方 demo reader.js）：
         // 主文档绑定一次；每个章节文档加载完成时（load 事件）同样绑定——
         // 因为点击书页后键盘焦点会移进 iframe
@@ -181,8 +295,11 @@ export default function ReaderView({
           const doc = e.detail?.doc
           doc?.addEventListener?.('keydown', onKey)
           doc?.addEventListener?.('keydown', onDocEsc)
-          // 深色外观：把样式注入本章文档（setStyles 会记住，换章自动复用）
-          applyReaderTheme(view.renderer)
+          // 点书页 = 点面板外面（iframe 里的 pointerdown 不冒泡到 window）
+          doc?.addEventListener?.('pointerdown', onDocPointerDown)
+          // 深色外观 + 自定义排版：把样式注入本章文档（setStyles 会记住，换章自动复用）
+          const scrolled = view.renderer?.getAttribute?.('flow') === 'scrolled'
+          applyReaderTheme(view.renderer, typographyRef.current, { scrolled })
         })
 
         // 进度恢复：有记录 → 跳到全书比例位置；新书 → 从头
@@ -238,7 +355,69 @@ export default function ReaderView({
       bookObjRef.current = null
       viewRef.current = null
     }
-  }, [book.id, attachAnnotations, detachAnnotations])
+  }, [book.id, attachAnnotations, detachAnnotations, onDocPointerDown])
+
+  /** 排版变化：落到 renderer 上；签名相同则跳过（打开书时已同步应用过一次） */
+  useEffect(() => {
+    typographyRef.current = typography
+    const view = viewRef.current
+    if (!view?.renderer) return
+    const scrolled = view.renderer.getAttribute?.('flow') === 'scrolled'
+    if (appliedTypographyRef.current === typographyKey(typography, scrolled)) return
+    appliedTypographyRef.current = applyTypographyToView(view, typography)
+  }, [typography])
+
+  /**
+   * 页边距是 px，落到 foliate 的 gap 却是百分比：窗口变宽后留白会跟着放大。
+   * 自定义排版时监听 resize（防抖 150ms）重算一次，跟随书籍时不用管。
+   */
+  useEffect(() => {
+    if (typography.followBook) return
+    let timer: number | undefined
+    const onResize = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        const view = viewRef.current
+        if (!view?.renderer) return
+        appliedTypographyRef.current = applyTypographyToView(view, typographyRef.current)
+      }, 150)
+    }
+    window.addEventListener('resize', onResize)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [typography.followBook])
+
+  /**
+   * 面板里的任何改动都视为「改用自己的排版」并立即持久化；
+   * 只有开关本身会显式写 followBook，这样用户拨回「跟随书籍」时不会被覆盖。
+   */
+  const updateTypography = useCallback((patch: Partial<ReaderTypography>) => {
+    setTypography(prev => {
+      const next = normalizeTypography({
+        ...prev,
+        ...patch,
+        followBook: 'followBook' in patch ? Boolean(patch.followBook) : false,
+      })
+      saveTypography(next)
+      typographyRef.current = next
+      return next
+    })
+  }, [])
+
+  /** 排版面板：点在外面关闭（点 Aa 按钮除外，否则会关了又开） */
+  useEffect(() => {
+    if (!typeOpen) return
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node
+      if (typePanelRef.current?.contains(target)) return
+      if (typeBtnRef.current?.contains(target)) return
+      setTypeOpen(false)
+    }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    return () => window.removeEventListener('pointerdown', onPointerDown, true)
+  }, [typeOpen])
 
   /** 关闭抽屉并把焦点还给书页（× / 蒙层 / Esc / 跳转后都走这里） */
   const closeDrawer = useCallback(() => {
@@ -263,9 +442,24 @@ export default function ReaderView({
       focusAnnotationOrigin()
       return
     }
+    // 排版面板次之：它是阅读页里的临时浮层，不该一按 Esc 就退出阅读
+    if (typeOpen) {
+      setTypeOpen(false)
+      containerRef.current?.focus()
+      return
+    }
     if (tocOpen) closeDrawer()
     else onBack()
-  }, [selection, editing, dismissAnnotation, focusAnnotationOrigin, tocOpen, closeDrawer, onBack])
+  }, [
+    selection,
+    editing,
+    dismissAnnotation,
+    focusAnnotationOrigin,
+    typeOpen,
+    tocOpen,
+    closeDrawer,
+    onBack,
+  ])
 
   // 每次提交后刷新 ref（渲染期间写 ref 会让 React 无法判断该不该重渲染）
   useEffect(() => {
@@ -347,7 +541,26 @@ export default function ReaderView({
         {/* 书名绝对居中后盖住了标题栏中段，这里也要能拖动窗口 */}
         <span className="reader-title" data-tauri-drag-region>{book.title}</span>
         <span className="reader-percent">{percent}%</span>
+        <button
+          ref={typeBtnRef}
+          className={`tool-btn ${typeOpen ? 'active' : ''}`}
+          title="排版"
+          aria-label="排版"
+          aria-expanded={typeOpen}
+          aria-haspopup="dialog"
+          onClick={() => setTypeOpen(open => !open)}
+        >
+          <Icon name="type" />
+        </button>
       </header>
+
+      {typeOpen && (
+        <TypographyPanel
+          value={typography}
+          onChange={updateTypography}
+          panelRef={typePanelRef}
+        />
+      )}
 
       {/* 书页渲染区：foliate-view 挂载点（tabable，便于焦点管理） */}
       <div className="reader-stage" ref={containerRef} tabIndex={-1} />
