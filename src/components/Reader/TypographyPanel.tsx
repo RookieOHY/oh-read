@@ -1,5 +1,5 @@
 /**
- * 「Aa」排版面板（阅读页顶栏弹出）
+ * 「Aa」排版面板（阅读页右侧居中的竖向胶囊）
  *
  * 四个入口：字号 / 行距 / 页边距 / 字体，外加「跟随书籍排版」开关。
  * 面板本身不持有状态：值由 ReaderView 统一管理并写入 localStorage，
@@ -33,25 +33,29 @@ export default function TypographyPanel({ value, onChange, panelRef }: Props) {
 
   return (
     <div
-      className="type-panel"
+      className={`type-panel ${value.followBook ? 'follow' : ''}`}
       role="dialog"
       aria-label="排版设置"
       ref={panelRef}
     >
-      <div className="type-row">
-        <span className="type-label">跟随书籍排版</span>
+      <div className="type-head">
+        <span className="type-title">排版</span>
         <button
           type="button"
           role="switch"
           aria-checked={value.followBook}
-          className={`type-switch ${value.followBook ? 'on' : ''}`}
+          aria-label="跟随书籍排版"
+          className={`type-follow ${value.followBook ? 'on' : ''}`}
           onClick={() => onChange({ followBook: !value.followBook })}
         >
-          <span className="type-switch-knob" />
+          <span className="type-follow-label">跟随书籍</span>
+          <span className={`type-switch ${value.followBook ? 'on' : ''}`}>
+            <span className="type-switch-knob" />
+          </span>
         </button>
       </div>
 
-      <div className="type-row">
+      <div className="type-block">
         <span className="type-label">字号</span>
         <div className="type-stepper">
           <button
@@ -76,10 +80,13 @@ export default function TypographyPanel({ value, onChange, panelRef }: Props) {
         </div>
       </div>
 
-      <div className="type-row">
-        <label className="type-label" htmlFor="type-line-height">
-          行距
-        </label>
+      <div className="type-block">
+        <div className="type-block-head">
+          <label className="type-label" htmlFor="type-line-height">
+            行距
+          </label>
+          <span className="type-value">{value.lineHeight.toFixed(2)}</span>
+        </div>
         <input
           id="type-line-height"
           type="range"
@@ -89,13 +96,15 @@ export default function TypographyPanel({ value, onChange, panelRef }: Props) {
           value={value.lineHeight}
           onChange={e => onChange({ lineHeight: Number(e.target.value) })}
         />
-        <span className="type-value">{value.lineHeight.toFixed(2)}</span>
       </div>
 
-      <div className="type-row">
-        <label className="type-label" htmlFor="type-margin">
-          页边距
-        </label>
+      <div className="type-block">
+        <div className="type-block-head">
+          <label className="type-label" htmlFor="type-margin">
+            页边距
+          </label>
+          <span className="type-value">{value.margin}</span>
+        </div>
         <input
           id="type-margin"
           type="range"
@@ -105,10 +114,9 @@ export default function TypographyPanel({ value, onChange, panelRef }: Props) {
           value={value.margin}
           onChange={e => onChange({ margin: Number(e.target.value) })}
         />
-        <span className="type-value">{value.margin}</span>
       </div>
 
-      <div className="type-row type-row-fonts">
+      <div className="type-block">
         <span className="type-label">字体</span>
         <div className="type-fonts" role="group" aria-label="正文字体">
           {FONT_OPTIONS.map(option => (
@@ -125,11 +133,7 @@ export default function TypographyPanel({ value, onChange, panelRef }: Props) {
         </div>
       </div>
 
-      <p className="type-hint">
-        {value.followBook
-          ? '当前使用书籍自带排版，调整任意项即改用自定义排版'
-          : '自定义排版已生效，设置会记住'}
-      </p>
+      {value.followBook && <p className="type-hint">调整任意一项即改用自定义排版</p>}
     </div>
   )
 }

@@ -800,7 +800,7 @@ html.tauri .traffic-lights {
   flex-shrink: 0;
   /* 书名要按窗口居中（macOS 原生标题栏的摆法），脱离 flex 流单独定位 */
   position: relative;
-  /* 排版面板从这条栏往下展开，必须盖住后面的书页 */
+  /* 顶栏要在书页之上（目录抽屉/搜索抽屉的按钮层），排版胶囊单独走 fixed 层 */
   z-index: 20;
 }
 
@@ -827,21 +827,21 @@ html.tauri .traffic-lights {
 }
 
 /* ---- 排版面板（Aa） ----
-   从阅读页顶栏右侧展开；材质与右键菜单/选区工具栏一致，
+   阅读页右侧垂直居中的竖向胶囊；材质与右键菜单/选区工具栏一致，
    系统深色时靠 CSS 变量自动跟随，不单独维护深色皮肤。 */
 .type-panel {
   position: fixed;
-  top: calc(var(--titlebar-height) + 6px);
+  top: 50%;
   right: calc(var(--space) * 2);
   z-index: 30;
-  width: 320px;
-  /* 窄窗口下不顶出屏幕（Tauri 窗口最小宽度可能小于 320+边距） */
+  width: 240px;
+  /* 窄窗口下不顶出屏幕（Tauri 窗口最小宽度可能小于 240+边距） */
   max-width: calc(100vw - var(--space) * 4);
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
-  border-radius: 12px;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 32px;
   /* 与右键菜单/选区工具栏同一套材质；但面板浮在正文上方，
      Chromium 的 backdrop-filter 不模糊 iframe 里的书页，用不透明近似色兜底 */
   background: var(--menu-solid);
@@ -850,36 +850,81 @@ html.tauri .traffic-lights {
   -webkit-backdrop-filter: blur(28px) saturate(180%);
   border: 1px solid var(--separator);
   color: var(--text-primary);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.24);
-  animation: selection-in 120ms ease;
+  /* 顶部 1px 内高光：让浮起的胶囊有一点玻璃厚度（深色下尤其明显） */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 18px 48px rgba(0, 0, 0, 0.26);
+  transform: translateY(-50%);
+  animation: type-panel-in 160ms cubic-bezier(0.32, 0.72, 0, 1);
   user-select: none;
   -webkit-user-select: none;
 }
 
-.type-row {
+@keyframes type-panel-in {
+  from { opacity: 0; transform: translate(10px, -50%); }
+  to { opacity: 1; transform: translate(0, -50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .type-panel { animation: none; }
+}
+
+/* 标题行：排版 + 跟随书籍开关 */
+.type-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 26px;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.type-title {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.type-follow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px;
+  margin: -2px;
+  border-radius: 999px;
+}
+
+.type-follow-label {
+  font-size: 11px;
+  color: var(--text-secondary);
+  transition: color 140ms ease;
+}
+
+.type-follow.on .type-follow-label { color: var(--text-primary); }
+
+/* 每个控件一组：小标题在上，控件在下，竖向排列 */
+.type-block {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transition: opacity 160ms ease;
+}
+
+/* 跟随书籍时控件只是「记住的偏好」，视觉上压暗，点一下即切回自定义 */
+.type-panel.follow .type-block { opacity: 0.55; }
+
+.type-block-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .type-label {
-  flex: 0 0 64px;
   font-size: 12px;
   color: var(--text-secondary);
   white-space: nowrap;
 }
 
-.type-row:first-child .type-label {
-  flex: 1;
-  font-size: 13px;
-  color: var(--text-primary);
-}
-
 .type-value {
-  width: 38px;
-  flex-shrink: 0;
-  text-align: right;
   font-size: 12px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
@@ -912,48 +957,52 @@ html.tauri .traffic-lights {
 
 .type-switch.on .type-switch-knob { transform: translateX(16px); }
 
-/* 字号步进（A− / 数值 / A+） */
+/* 字号步进（A− / 数值 / A+），整行分段控件 */
 .type-stepper {
-  margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--separator);
-  border-radius: 8px;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg-hover);
 }
 
 .type-stepper button {
-  min-width: 36px;
-  height: 24px;
-  border-radius: 6px;
+  flex: 0 0 44px;
+  height: 28px;
+  border-radius: 8px;
   font-size: 12px;
+  color: var(--text-primary);
+  transition: background 120ms ease;
+}
+
+.type-stepper button:hover { background: var(--bg-active); }
+.type-stepper button:disabled { opacity: 0.3; cursor: default; }
+
+.type-stepper .type-value {
+  flex: 1;
+  text-align: center;
+  font-size: 13px;
   color: var(--text-primary);
 }
 
-.type-stepper button:hover { background: var(--bg-hover); }
-.type-stepper button:disabled { opacity: 0.32; cursor: default; }
-.type-stepper .type-value { text-align: center; }
-
 /* 行距 / 边距滑杆 */
-.type-row input[type='range'] {
-  flex: 1;
-  min-width: 0;
+.type-panel input[type='range'] {
+  width: 100%;
   accent-color: var(--accent);
   cursor: pointer;
 }
 
 /* 字体四选一（书籍 / 宋体 / 黑体 / 楷体） */
 .type-fonts {
-  flex: 1;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 4px;
 }
 
 .type-font {
-  height: 28px;
-  border-radius: 7px;
+  height: 30px;
+  border-radius: 9px;
   font-size: 12px;
   color: var(--text-secondary);
   background: var(--bg-hover);
@@ -968,10 +1017,8 @@ html.tauri .traffic-lights {
 }
 
 .type-hint {
-  padding-top: 10px;
-  border-top: 1px solid var(--separator);
   font-size: 11px;
-  line-height: 1.45;
+  line-height: 1.4;
   color: var(--text-secondary);
 }
 
