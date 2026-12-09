@@ -1,0 +1,219 @@
+/**
+ * 排版胶囊（阅读页右侧垂直居中）
+ *
+ * 替代顶栏的 Aa/T 按钮：胶囊常驻，点击其中一个按钮才展开对应设置，
+ * 一次只显示一组，避免整块面板遮住正文。
+ * 交互：跟随书籍开关直接切换（蓝色为开），其余四项各有一个弹出层。
+ */
+
+import type { ReactNode, RefObject } from 'react'
+import { Icon, type IconName } from '../Icons'
+import {
+  FONT_OPTIONS,
+  FONT_SIZE_STEPS,
+  LINE_HEIGHT_RANGE,
+  MARGIN_RANGE,
+  stepFontSize,
+  type ReaderTypography,
+} from '../../core/typography'
+
+/** 胶囊里可展开的四组设置（跟随书籍是直接开关，不在此列） */
+export type TypeSection = 'fontSize' | 'lineHeight' | 'margin' | 'fontFamily'
+
+interface Props {
+  value: ReaderTypography
+  /** 局部更新；ReaderView 负责补 followBook=false 并持久化 */
+  onChange: (patch: Partial<ReaderTypography>) => void
+  /** 当前展开的设置组；null 表示全部收起 */
+  section: TypeSection | null
+  onSectionChange: (section: TypeSection | null) => void
+  /** 胶囊根元素（ReaderView 用来判断点在外面） */
+  dockRef: RefObject<HTMLDivElement | null>
+}
+
+interface SectionProps {
+  id: TypeSection
+  label: string
+  icon: IconName
+  section: TypeSection | null
+  onSectionChange: (section: TypeSection | null) => void
+  children: ReactNode
+}
+
+/** 胶囊里的一个按钮 + 它的弹出层（弹出层定位在按钮左侧） */
+function DockSection({ id, label, icon, section, onSectionChange, children }: SectionProps) {
+  const open = section === id
+  return (
+    <div className="type-dock-item">
+      <button
+        type="button"
+        className={`type-dock-btn ${open ? 'active' : ''}`}
+        aria-label={`${label}设置`}
+        aria-expanded={open}
+        title={label}
+        onClick={() => onSectionChange(open ? null : id)}
+      >
+        <Icon name={icon} size={19} strokeWidth={1.75} />
+      </button>
+      {open && (
+        <div className="type-pop" role="dialog" aria-label={`${label}设置`}>
+          {children}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default function TypographyDock({
+  value,
+  onChange,
+  section,
+  onSectionChange,
+  dockRef,
+}: Props) {
+  const fontSizeIndex = FONT_SIZE_STEPS.indexOf(value.fontSize as (typeof FONT_SIZE_STEPS)[number])
+  const atMin = fontSizeIndex === 0 || (fontSizeIndex < 0 && value.fontSize <= FONT_SIZE_STEPS[0])
+  const atMax =
+    fontSizeIndex === FONT_SIZE_STEPS.length - 1 ||
+    (fontSizeIndex < 0 && value.fontSize >= FONT_SIZE_STEPS[FONT_SIZE_STEPS.length - 1])
+
+  /** 跟随书籍时，弹出层里的改动会切到自定义排版，给一行轻提示 */
+  const hint = value.followBook ? (
+    <p className="type-pop-hint">调整后改用自定义排版</p>
+  ) : null
+
+  return (
+    <div
+      className="type-dock"
+      role="toolbar"
+      aria-label="排版"
+      aria-orientation="vertical"
+      ref={dockRef}
+    >
+      <DockSection
+        id="fontSize"
+        label="字号"
+        icon="fontSize"
+        section={section}
+        onSectionChange={onSectionChange}
+      >
+        <div className="type-pop-head">
+          <span className="type-label">字号</span>
+        </div>
+        <div className="type-stepper">
+          <button
+            type="button"
+            aria-label="减小字号"
+            disabled={atMin}
+            onClick={() => onChange({ fontSize: stepFontSize(value.fontSize, -1) })}
+          >
+            A−
+          </button>
+          <span className="type-value" aria-live="polite">
+            {value.fontSize}
+          </span>
+          <button
+            type="button"
+            aria-label="增大字号"
+            disabled={atMax}
+            onClick={() => onChange({ fontSize: stepFontSize(value.fontSize, 1) })}
+          >
+            A+
+          </button>
+        </div>
+        {hint}
+      </DockSection>
+
+      <DockSection
+        id="lineHeight"
+        label="行距"
+        icon="lineSpacing"
+        section={section}
+        onSectionChange={onSectionChange}
+      >
+        <div className="type-pop-head">
+          <label className="type-label" htmlFor="dock-line-height">
+            行距
+          </label>
+          <span className="type-value">{value.lineHeight.toFixed(2)}</span>
+        </div>
+        <input
+          id="dock-line-height"
+          type="range"
+          min={LINE_HEIGHT_RANGE.min}
+          max={LINE_HEIGHT_RANGE.max}
+          step={LINE_HEIGHT_RANGE.step}
+          value={value.lineHeight}
+          onChange={e => onChange({ lineHeight: Number(e.target.value) })}
+        />
+        {hint}
+      </DockSection>
+
+      <DockSection
+        id="margin"
+        label="页边距"
+        icon="margins"
+        section={section}
+        onSectionChange={onSectionChange}
+      >
+        <div className="type-pop-head">
+          <label className="type-label" htmlFor="dock-margin">
+            页边距
+          </label>
+          <span className="type-value">{value.margin}</span>
+        </div>
+        <input
+          id="dock-margin"
+          type="range"
+          min={MARGIN_RANGE.min}
+          max={MARGIN_RANGE.max}
+          step={MARGIN_RANGE.step}
+          value={value.margin}
+          onChange={e => onChange({ margin: Number(e.target.value) })}
+        />
+        {hint}
+      </DockSection>
+
+      <DockSection
+        id="fontFamily"
+        label="字体"
+        icon="type"
+        section={section}
+        onSectionChange={onSectionChange}
+      >
+        <div className="type-pop-head">
+          <span className="type-label">字体</span>
+        </div>
+        <div className="type-fonts" role="group" aria-label="正文字体">
+          {FONT_OPTIONS.map(option => (
+            <button
+              key={option.value}
+              type="button"
+              className={`type-font ${value.fontFamily === option.value ? 'active' : ''}`}
+              aria-pressed={value.fontFamily === option.value}
+              onClick={() => onChange({ fontFamily: option.value })}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        {hint}
+      </DockSection>
+
+      <span className="type-dock-sep" aria-hidden="true" />
+
+      <div className="type-dock-item">
+        <button
+          type="button"
+          className={`type-dock-btn ${value.followBook ? 'on' : ''}`}
+          aria-label="跟随书籍排版"
+          aria-pressed={value.followBook}
+          title={value.followBook ? '跟随书籍排版：开' : '跟随书籍排版：关'}
+          onClick={() => onChange({ followBook: !value.followBook })}
+        >
+          <Icon name="bookOpen" size={19} strokeWidth={1.75} />
+        </button>
+      </div>
+    </div>
+  )
+}

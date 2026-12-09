@@ -826,92 +826,114 @@ html.tauri .traffic-lights {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- 排版面板（Aa） ----
-   阅读页右侧垂直居中的竖向胶囊；材质与右键菜单/选区工具栏一致，
-   系统深色时靠 CSS 变量自动跟随，不单独维护深色皮肤。 */
-.type-panel {
+/* ---- 排版胶囊（阅读页右侧垂直居中） ----
+   替代顶栏的 Aa/T：胶囊常驻，点其中一个按钮才在左侧展开对应设置。
+   材质与右键菜单/选区工具栏一致，系统深色时自动跟随。 */
+.type-dock {
   position: fixed;
-  top: 50%;
+  /* 阅读区顶栏以下才是正文，居中要对正文而不是整个窗口 */
+  top: calc(50% + var(--titlebar-height) / 2);
   right: calc(var(--space) * 2);
   z-index: 30;
-  width: 240px;
-  /* 窄窗口下不顶出屏幕（Tauri 窗口最小宽度可能小于 240+边距） */
-  max-width: calc(100vw - var(--space) * 4);
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 18px;
-  border-radius: 32px;
-  /* 与右键菜单/选区工具栏同一套材质；但面板浮在正文上方，
-     Chromium 的 backdrop-filter 不模糊 iframe 里的书页，用不透明近似色兜底 */
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 999px;
+  /* 常驻在正文上方：用菜单材质的不透明近似色。
+     半透明 + backdrop-filter 在 iframe 书页上不会模糊，只会透字。 */
   background: var(--menu-solid);
-  background: color-mix(in srgb, var(--menu-solid) 97%, transparent);
-  backdrop-filter: blur(28px) saturate(180%);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
   border: 1px solid var(--separator);
-  color: var(--text-primary);
-  /* 顶部 1px 内高光：让浮起的胶囊有一点玻璃厚度（深色下尤其明显） */
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 18px 48px rgba(0, 0, 0, 0.26);
+    0 14px 36px rgba(0, 0, 0, 0.24);
   transform: translateY(-50%);
-  animation: type-panel-in 160ms cubic-bezier(0.32, 0.72, 0, 1);
+  animation: type-dock-in 180ms cubic-bezier(0.32, 0.72, 0, 1);
   user-select: none;
   -webkit-user-select: none;
 }
 
-@keyframes type-panel-in {
-  from { opacity: 0; transform: translate(10px, -50%); }
+@keyframes type-dock-in {
+  from { opacity: 0; transform: translate(8px, -50%); }
+  to { opacity: 1; transform: translate(0, -50%); }
+}
+
+.type-dock-item { position: relative; }
+
+.type-dock-btn {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--text-secondary);
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.type-dock-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.type-dock-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* 当前展开的那一组 */
+.type-dock-btn.active {
+  background: var(--bg-active);
+  color: var(--text-primary);
+}
+
+/* 跟随书籍：开 */
+.type-dock-btn.on {
+  background: var(--accent);
+  color: #fff;
+}
+
+.type-dock-btn.on:hover { background: var(--accent); filter: brightness(1.06); }
+
+.type-dock-sep {
+  width: 22px;
+  height: 1px;
+  margin: 3px 0;
+  background: var(--separator);
+}
+
+/* ---- 胶囊的弹出层：定位在按钮左侧 ---- */
+.type-pop {
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 184px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 18px;
+  /* 用不透明近似色：与胶囊同理，避免书页文字透过弹出层 */
+  background: var(--menu-solid);
+  border: 1px solid var(--separator);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 14px 36px rgba(0, 0, 0, 0.24);
+  animation: type-pop-in 140ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@keyframes type-pop-in {
+  from { opacity: 0; transform: translate(6px, -50%); }
   to { opacity: 1; transform: translate(0, -50%); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .type-panel { animation: none; }
+  .type-dock, .type-pop { animation: none; }
 }
 
-/* 标题行：排版 + 跟随书籍开关 */
-.type-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.type-title {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
-
-.type-follow {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 2px;
-  margin: -2px;
-  border-radius: 999px;
-}
-
-.type-follow-label {
-  font-size: 11px;
-  color: var(--text-secondary);
-  transition: color 140ms ease;
-}
-
-.type-follow.on .type-follow-label { color: var(--text-primary); }
-
-/* 每个控件一组：小标题在上，控件在下，竖向排列 */
-.type-block {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  transition: opacity 160ms ease;
-}
-
-/* 跟随书籍时控件只是「记住的偏好」，视觉上压暗，点一下即切回自定义 */
-.type-panel.follow .type-block { opacity: 0.55; }
-
-.type-block-head {
+.type-pop-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -930,34 +952,7 @@ html.tauri .traffic-lights {
   font-variant-numeric: tabular-nums;
 }
 
-/* 跟随书籍排版开关 */
-.type-switch {
-  position: relative;
-  width: 38px;
-  height: 22px;
-  flex-shrink: 0;
-  border-radius: 999px;
-  background: var(--bg-active);
-  transition: background 140ms ease;
-}
-
-.type-switch.on { background: var(--accent); }
-
-.type-switch-knob {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-  transition: transform 140ms ease;
-}
-
-.type-switch.on .type-switch-knob { transform: translateX(16px); }
-
-/* 字号步进（A− / 数值 / A+），整行分段控件 */
+/* 字号步进（A− / 数值 / A+） */
 .type-stepper {
   display: flex;
   align-items: center;
@@ -968,7 +963,7 @@ html.tauri .traffic-lights {
 }
 
 .type-stepper button {
-  flex: 0 0 44px;
+  flex: 0 0 42px;
   height: 28px;
   border-radius: 8px;
   font-size: 12px;
@@ -987,16 +982,16 @@ html.tauri .traffic-lights {
 }
 
 /* 行距 / 边距滑杆 */
-.type-panel input[type='range'] {
+.type-pop input[type='range'] {
   width: 100%;
   accent-color: var(--accent);
   cursor: pointer;
 }
 
-/* 字体四选一（书籍 / 宋体 / 黑体 / 楷体） */
+/* 字体四选一（书籍 / 宋体 / 黑体 / 楷体），弹出层里排 2×2 */
 .type-fonts {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 4px;
 }
 
@@ -1016,9 +1011,9 @@ html.tauri .traffic-lights {
   color: #fff;
 }
 
-.type-hint {
-  font-size: 11px;
-  line-height: 1.4;
+.type-pop-hint {
+  font-size: 10.5px;
+  line-height: 1.35;
   color: var(--text-secondary);
 }
 

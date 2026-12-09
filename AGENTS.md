@@ -6,13 +6,14 @@
 
 - **图标在上、文本在下**：胶囊/操作条里的按钮统一竖排（图标上、文字下），不要改成「图标左、文字右」的横排。
   当前实现见 `src/styles.css` 的 `.selection-action`（`flex-direction: column`）。
+- 阅读页右侧常驻「Aa」排版胶囊（`Reader/TypographyDock.tsx`）：字号 / 行距 / 页边距 / 字体四个按钮竖排，点一个才在按钮左侧弹出对应设置，一次只开一组；底部书本图标是「跟随书籍排版」开关（蓝色＝开）。胶囊与弹出层用 `--menu-solid` 不透明近似色——半透明 + `backdrop-filter` 在 iframe 书页上不会模糊，只会透字。
 - Apple HIG：跟随系统明暗（`prefers-color-scheme`），不提供应用内主题切换。
 - 书架卡片文本区固定两行：书名（单行省略）+ 阅读百分比；**不展示作者**。
 - 卡片不用 hover × 删除：长按进入选择模式（封面右下角蓝色圆形 √），底部居中胶囊操作条承载「移出 / 分组 / 置顶（取消置顶）/ 取消」。
 - 卡片 hover 右上角浮现「⋯」→ 书籍信息模态（`Library/BookInfoModal.tsx`，参考 Readest BookDetailModal）：格式/大小/导入时间/进度/文件名/指纹 + 打开/置顶/移出。置顶图钉放封面**左上角**，右上角留给「⋯」；隐藏态的浮现按钮必须 `pointer-events: none`，否则会拦截卡片点击。
 - 标题栏交通灯由原生 `trafficLightPosition` 垂直居中，左侧留白用 `--traffic-gutter`，不要写死像素。
 - **命令的家是原生菜单栏**（`src/services/appMenu.ts`），标题栏只留高频入口：书架＝侧边栏切换 + 添加；阅读视图不渲染 App 标题栏，由 `reader-bar` 顶到窗口上沿承载交通灯。
-- 快捷键：⌘O 导入、⌘\ 侧边栏、⌘⇧T 目录、Esc 关目录/返回书架。原生菜单 accelerator 与 JS keydown 双通道并存，必须经 `core/shortcuts.ts` 的 `runShortcutOnce` 去重。
+- 快捷键：⌘O 导入、⌘\ 侧边栏、⌘⇧T 目录、Esc 关排版弹出层/目录/返回书架。原生菜单 accelerator 与 JS keydown 双通道并存，必须经 `core/shortcuts.ts` 的 `runShortcutOnce` 去重。
 - 自定义 app menu 时**必须保留「编辑」子菜单**（拷贝/粘贴/全选预定义项），否则 WKWebView 里复制/全选会失效。
 - 阅读进度补写放在 `ReaderView` 卸载 cleanup 里，保证任何退出路径（按钮/Esc/菜单）都不丢进度。
 - 阅读页正文跟随系统深色：`core/readerTheme.ts` 把样式注入 foliate 的 `renderer.setStyles()`（样式自带 `@media (prefers-color-scheme: dark)`，每章 load 时调用即可），页边底色用 `foliate-paginator::part(filter)` 兜底。这两处硬编码的 `#1d1d1f` / `#f5f5f7` 必须与 `--bg-window` / `--text-primary` 的暗色值保持一致。

@@ -30,7 +30,7 @@ import SearchNav from './SearchNav'
 import { useBookSearch } from './useBookSearch'
 import { useAnnotations } from './useAnnotations'
 import { NoteEditor, SelectionToolbar } from './SelectionToolbar'
-import TypographyPanel from './TypographyPanel'
+import TypographyDock, { type TypeSection } from './TypographyDock'
 import { Icon } from '../Icons'
 
 /**
@@ -159,12 +159,11 @@ export default function ReaderView({
   const typographyRef = useRef(typography)
   /** 已经落到 renderer 上的排版签名，避免重复重新分页 */
   const appliedTypographyRef = useRef<string | null>(null)
-  /** 「Aa」排版面板开关 */
-  const [typeOpen, setTypeOpen] = useState(false)
-  const typePanelRef = useRef<HTMLDivElement>(null)
-  const typeBtnRef = useRef<HTMLButtonElement>(null)
-  /** 点书页（iframe 内）时收起排版面板；iframe 事件不冒泡到 window，要单独绑 */
-  const onDocPointerDown = useCallback(() => setTypeOpen(false), [])
+  /** 排版胶囊里当前展开的设置组（null = 全部收起） */
+  const [typeSection, setTypeSection] = useState<TypeSection | null>(null)
+  const typeDockRef = useRef<HTMLDivElement>(null)
+  /** 点书页（iframe 内）时收起弹出层；iframe 事件不冒泡到 window，要单独绑 */
+  const onDocPointerDown = useCallback(() => setTypeSection(null), [])
 
   /**
    * 全书搜索状态放在这里（不是搜索面板里）：
@@ -406,18 +405,17 @@ export default function ReaderView({
     })
   }, [])
 
-  /** 排版面板：点在外面关闭（点 Aa 按钮除外，否则会关了又开） */
+  /** 排版胶囊：点在外面收起当前弹出层（点在胶囊/弹出层里不关） */
   useEffect(() => {
-    if (!typeOpen) return
+    if (!typeSection) return
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Node
-      if (typePanelRef.current?.contains(target)) return
-      if (typeBtnRef.current?.contains(target)) return
-      setTypeOpen(false)
+      if (typeDockRef.current?.contains(target)) return
+      setTypeSection(null)
     }
     window.addEventListener('pointerdown', onPointerDown, true)
     return () => window.removeEventListener('pointerdown', onPointerDown, true)
-  }, [typeOpen])
+  }, [typeSection])
 
   /** 关闭抽屉并把焦点还给书页（× / 蒙层 / Esc / 跳转后都走这里） */
   const closeDrawer = useCallback(() => {
@@ -442,9 +440,9 @@ export default function ReaderView({
       focusAnnotationOrigin()
       return
     }
-    // 排版面板次之：它是阅读页里的临时浮层，不该一按 Esc 就退出阅读
-    if (typeOpen) {
-      setTypeOpen(false)
+    // 排版胶囊的弹出层次之：它是阅读页里的临时浮层，不该一按 Esc 就退出阅读
+    if (typeSection) {
+      setTypeSection(null)
       containerRef.current?.focus()
       return
     }
@@ -455,7 +453,7 @@ export default function ReaderView({
     editing,
     dismissAnnotation,
     focusAnnotationOrigin,
-    typeOpen,
+    typeSection,
     tocOpen,
     closeDrawer,
     onBack,
@@ -541,24 +539,16 @@ export default function ReaderView({
         {/* 书名绝对居中后盖住了标题栏中段，这里也要能拖动窗口 */}
         <span className="reader-title" data-tauri-drag-region>{book.title}</span>
         <span className="reader-percent">{percent}%</span>
-        <button
-          ref={typeBtnRef}
-          className={`tool-btn ${typeOpen ? 'active' : ''}`}
-          title="排版"
-          aria-label="排版"
-          aria-expanded={typeOpen}
-          aria-haspopup="dialog"
-          onClick={() => setTypeOpen(open => !open)}
-        >
-          <Icon name="type" />
-        </button>
       </header>
 
-      {typeOpen && (
-        <TypographyPanel
+      {/* 排版胶囊常驻在右侧中部，点按钮才展开对应设置 */}
+      {ready && (
+        <TypographyDock
           value={typography}
           onChange={updateTypography}
-          panelRef={typePanelRef}
+          section={typeSection}
+          onSectionChange={setTypeSection}
+          dockRef={typeDockRef}
         />
       )}
 

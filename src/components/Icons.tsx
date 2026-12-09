@@ -43,6 +43,14 @@ export type IconName =
   | 'thought'
   /** 阅读页顶栏：排版设置（Lucide `type`） */
   | 'type'
+  /** 排版胶囊：字号（Lucide `a-large-small`） */
+  | 'fontSize'
+  /** 排版胶囊：行距（Lucide `align-justify`） */
+  | 'lineSpacing'
+  /** 排版胶囊：页边距（Lucide `square-dashed`） */
+  | 'margins'
+  /** 排版胶囊：跟随书籍（Lucide `book-open`） */
+  | 'bookOpen'
 
 const iconPaths: Record<IconName, ReactNode> = {
   books: (
@@ -211,6 +219,47 @@ const iconPaths: Record<IconName, ReactNode> = {
       <path d="M4 7V4h16v3" />
       <path d="M9 20h6" />
       <path d="M12 4v16" />
+    </>
+  ),
+  /** 字号：Lucide `a-large-small` */
+  fontSize: (
+    <>
+      <path d="m15 16 2.536-7.328a1.02 1.02 1 0 1 1.928 0L22 16" />
+      <path d="M15.697 14h5.606" />
+      <path d="m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16" />
+      <path d="M3.304 13h6.392" />
+    </>
+  ),
+  /** 行距：Lucide `align-justify`（三条等宽线） */
+  lineSpacing: (
+    <>
+      <path d="M3 5h18" />
+      <path d="M3 12h18" />
+      <path d="M3 19h18" />
+    </>
+  ),
+  /** 页边距：Lucide `square-dashed` */
+  margins: (
+    <>
+      <path d="M5 3a2 2 0 0 0-2 2" />
+      <path d="M19 3a2 2 0 0 1 2 2" />
+      <path d="M21 19a2 2 0 0 1-2 2" />
+      <path d="M5 21a2 2 0 0 1-2-2" />
+      <path d="M9 3h1" />
+      <path d="M9 21h1" />
+      <path d="M14 3h1" />
+      <path d="M14 21h1" />
+      <path d="M3 9v1" />
+      <path d="M21 9v1" />
+      <path d="M3 14v1" />
+      <path d="M21 14v1" />
+    </>
+  ),
+  /** 跟随书籍：Lucide `book-open` */
+  bookOpen: (
+    <>
+      <path d="M12 7v14" />
+      <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
     </>
   ),
 }
