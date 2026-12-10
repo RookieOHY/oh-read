@@ -28,6 +28,7 @@ import {
 import { deleteAnnotationRecord, listAnnotations, putAnnotation } from '../../core/Storage'
 // @ts-expect-error —— foliate-js 为无类型纯 JS 库
 import { Overlayer } from '../../vendor/foliate-js/overlayer.js'
+import { clearSelectionOverlay, paintSelectionOverlay } from './selectionOverlay'
 
 /** 选区 / 标注在**屏幕**上的包围盒（fixed 定位用） */
 export interface ScreenRect {
@@ -238,7 +239,9 @@ export function useAnnotations({ getView, getCurrentLabel }: UseAnnotationsOptio
   /** 关掉选区工具栏与笔记面板（点外面 / Esc / 跳走都走这里） */
   const dismiss = useCallback(() => {
     // 同时清掉书页里的原生选区：操作完（复制/落笔/关面板）不该还留着一块灰底
-    activeDocRef.current?.getSelection()?.removeAllRanges()
+    const doc = activeDocRef.current
+    clearSelectionOverlay(doc)
+    doc?.getSelection()?.removeAllRanges()
     setSelection(null)
     setEditing(null)
   }, [setSelection, setEditing])
@@ -368,17 +371,20 @@ export function useAnnotations({ getView, getCurrentLabel }: UseAnnotationsOptio
       if (!aliveRef.current) return
       const sel = doc.getSelection()
       if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
+        clearSelectionOverlay(doc)
         setSelection(null)
         return
       }
       const range = sel.getRangeAt(0)
       const text = range.toString().replace(/\s+/g, ' ').trim()
       if (!text) {
+        clearSelectionOverlay(doc)
         setSelection(null)
         return
       }
       const entry = view.renderer?.getContents().find(x => x.doc === doc)
       if (!entry) {
+        clearSelectionOverlay(doc)
         setSelection(null)
         return
       }
@@ -386,10 +392,14 @@ export function useAnnotations({ getView, getCurrentLabel }: UseAnnotationsOptio
       try {
         cfi = view.getCFI(entry.index, range)
       } catch {
+        clearSelectionOverlay(doc)
         return
       }
       const geometry = selectionGeometry(view, range)
-      if (!geometry) return
+      if (!geometry) {
+        clearSelectionOverlay(doc)
+        return
+      }
       /*
        * 选区不在当前可见页就收掉：
        * 分页后所有页并排放在同一个宽 iframe 里，其它页的 Range 依然有矩形
@@ -402,10 +412,10 @@ export function useAnnotations({ getView, getCurrentLabel }: UseAnnotationsOptio
         geometry.box.left + geometry.box.width < 0 ||
         geometry.box.left > window.innerWidth
       ) {
+        clearSelectionOverlay(doc)
         setSelection(null)
         return
       }
-      activeDocRef.current = doc
       // 同一段选区、同一位置重复上报（pointerup 之后又 keyup）不重复渲染；
       // 位置变了（滚动）要更新，否则工具栏会留在原地错位
       const prev = selectionRef.current
@@ -417,6 +427,14 @@ export function useAnnotations({ getView, getCurrentLabel }: UseAnnotationsOptio
       ) {
         return
       }
+      // 换到另一个章节的文档：把旧文档里的自绘高亮收掉，别留在上一屏
+      if (activeDocRef.current && activeDocRef.current !== doc) {
+        clearSelectionOverlay(activeDocRef.current)
+      }
+      activeDocRef.current = doc
+      // 原生 ::selection 会铺满整条行盒，行距大时浮成一块大色块；
+      // 这里换成按字高收窄的自绘高亮（见 selectionOverlay.ts）
+      paintSelectionOverlay(doc, range)
       setSelection({ cfi, text, geometry })
     },
     [setSelection],
@@ -502,12 +520,14 @@ export function useAnnotations({ getView, getCurrentLabel }: UseAnnotationsOptio
           doc.removeEventListener('pointerup', handler)
           doc.removeEventListener('keyup', handler)
           doc.removeEventListener('wheel', handler)
+          clearSelectionOverlay(doc)
         }
         boundDocsRef.current = []
         const w = windowHandlerRef.current
         if (w) window.removeEventListener(w.type, w.fn, w.capture)
         windowHandlerRef.current = null
         media?.removeEventListener('change', onSchemeChange)
+        clearSelectionOverlay(activeDocRef.current)
         activeDocRef.current = null
       }
 

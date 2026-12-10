@@ -35,6 +35,8 @@ export type IconName =
   | 'locate'
   /** 目录折叠箭头（指向右，展开时旋转 90°） */
   | 'chevron'
+  /** 翻页胶囊：上一页（Lucide `chevron-left`） */
+  | 'chevronLeft'
   /** 选区工具栏：复制 / 马克笔 / 波浪线 / 直线 / 写想法 */
   | 'copy'
   | 'marker'
@@ -177,6 +179,7 @@ const iconPaths: Record<IconName, ReactNode> = {
   ),
   /** 折叠箭头：指向右（展开态由 CSS 旋转 90°） */
   chevron: <path d="M9.5 6 15.5 12 9.5 18" />,
+  chevronLeft: <path d="M14.5 6 8.5 12l6 6" />,
   /** 复制：Lucide `copy`（ISC，路径原样内联，下同） */
   copy: (
     <>

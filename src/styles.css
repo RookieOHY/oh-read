@@ -1051,6 +1051,46 @@ html.tauri .traffic-lights {
   height: 100%;
 }
 
+/* 底部翻页胶囊：上一页 / 下一页。
+   图标在上、文字在下（与选择模式操作条同一约定）；
+   底色用 --menu-solid：它悬在 iframe 书页上，半透明 + backdrop-filter 只会透字。 */
+.reader-nav {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 999px;
+  background: var(--menu-solid);
+  border: 1px solid var(--separator);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.reader-nav-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 66px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 14px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-primary);
+  transition: background 120ms ease;
+}
+
+.reader-nav-btn:hover { background: var(--bg-hover); }
+.reader-nav-btn:active { background: var(--bg-active); }
+
 /* 页边底色：foliate 会把「书自己的背景色」写进 shadow 里的 #background(part=filter)，
    深色时强制成窗口底色，否则翻页间隙、页边会露出白边（正文本身由 core/readerTheme 注入） */
 @media (prefers-color-scheme: dark) {
@@ -1089,7 +1129,8 @@ html.tauri .traffic-lights {
   .selection-toolbar, .note-editor { animation: none; }
 }
 
-/* 选中文字工具栏：与右键菜单/抽屉同一套毛玻璃底色，跟随系统明暗 */
+/* 选中文字工具栏：悬在 iframe 书页上，用 --menu-solid 不透明近似色
+   （半透明 + backdrop-filter 在 iframe 上不会模糊，只会透字） */
 .selection-toolbar {
   position: fixed;
   z-index: 40;
@@ -1098,9 +1139,7 @@ html.tauri .traffic-lights {
   gap: 2px;
   padding: 8px 6px;
   border-radius: 12px;
-  background: var(--menu-bg);
-  backdrop-filter: blur(28px) saturate(180%);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  background: var(--menu-solid);
   border: 1px solid var(--separator);
   color: var(--text-primary);
   box-shadow: 0 10px 32px rgba(0, 0, 0, 0.24);
@@ -1129,14 +1168,12 @@ html.tauri .traffic-lights {
 .selection-item:active { background: var(--bg-active); transform: scale(0.94); }
 .selection-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* 指向选区的三角尖：与工具栏共用毛玻璃底色，旋转方块只露出半个角 */
+/* 指向选区的三角尖：与工具栏共用 --menu-solid，旋转方块只露出半个角 */
 .selection-tip {
   position: absolute;
   width: 12px;
   height: 12px;
-  background: var(--menu-bg);
-  backdrop-filter: blur(28px) saturate(180%);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  background: var(--menu-solid);
   pointer-events: none;
 }
 
