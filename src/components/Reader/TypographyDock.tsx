@@ -10,6 +10,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { Icon, type IconName } from '../Icons'
 import {
+  PAGE_LAYOUT_OPTIONS,
+  type PageLayout,
+} from '../../core/pageLayout'
+import {
   FONT_OPTIONS,
   FONT_SIZE_STEPS,
   LINE_HEIGHT_RANGE,
@@ -18,8 +22,8 @@ import {
   type ReaderTypography,
 } from '../../core/typography'
 
-/** 胶囊里可展开的四组设置（跟随书籍是直接开关，不在此列） */
-export type TypeSection = 'fontSize' | 'lineHeight' | 'margin' | 'fontFamily'
+/** 胶囊里可展开的设置组（跟随书籍是直接开关，不在此列） */
+export type TypeSection = 'fontSize' | 'lineHeight' | 'margin' | 'layout' | 'fontFamily'
 
 /** 无操作多久后淡出（毫秒） */
 const IDLE_MS = 3000
@@ -28,6 +32,11 @@ interface Props {
   value: ReaderTypography
   /** 局部更新；ReaderView 负责补 followBook=false 并持久化 */
   onChange: (patch: Partial<ReaderTypography>) => void
+  /** 单页 / 双页 / 自动 */
+  pageLayout: PageLayout
+  onPageLayoutChange: (layout: PageLayout) => void
+  /** TXT 等滚动模式：分页版式不生效 */
+  scrollFlow: boolean
   /** 当前展开的设置组；null 表示全部收起 */
   section: TypeSection | null
   onSectionChange: (section: TypeSection | null) => void
@@ -71,6 +80,9 @@ function DockSection({ id, label, icon, section, onSectionChange, children }: Se
 export default function TypographyDock({
   value,
   onChange,
+  pageLayout,
+  onPageLayoutChange,
+  scrollFlow,
   section,
   onSectionChange,
   dockRef,
@@ -232,6 +244,41 @@ export default function TypographyDock({
           onChange={e => onChange({ margin: Number(e.target.value) })}
         />
         {hint}
+      </DockSection>
+
+      <DockSection
+        id="layout"
+        label="版式"
+        icon="columns2"
+        section={section}
+        onSectionChange={changeSection}
+      >
+        <div className="type-pop-head">
+          <span className="type-label">版式</span>
+        </div>
+        <div className="type-seg" role="group" aria-label="单页或双页">
+          {PAGE_LAYOUT_OPTIONS.map(option => (
+            <button
+              key={option.value}
+              type="button"
+              className={`type-font ${pageLayout === option.value ? 'active' : ''}`}
+              aria-pressed={pageLayout === option.value}
+              disabled={scrollFlow}
+              onClick={() => onPageLayoutChange(option.value)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <p className="type-pop-hint">
+          {scrollFlow
+            ? '滚动模式下不支持分页版式'
+            : pageLayout === 'single'
+              ? '始终显示一页'
+              : pageLayout === 'double'
+                ? '始终并排两页'
+                : '窗口够宽才并排两页'}
+        </p>
       </DockSection>
 
       <DockSection

@@ -185,6 +185,7 @@ The layout can be configured by setting the following attributes:
 - `max-inline-size`: a CSS `<length>`. The unit must be `px`. The maximum inline size of the text (column width in paginated mode).
 - `max-block-size`: same as above, but for the size in the block direction.
 - `max-column-count`: integer. The maximum number of columns. Has no effect in scrolled mode, or when the orientation of the renderer element is `portrait` (or, for vertical writing, `landscape`).
+- `columns` (oread extension): `auto`, `1` or `2`. Explicitly overrides the spread count regardless of container orientation (`1` = always single page, `2` = always two-page spread); `auto` or any other value restores the orientation-driven default. Does not re-render by itself — the caller batches it with other layout attributes and calls `render()`.
 
 (Note: there's no JS property API. You must use `.setAttribute()`.)
 

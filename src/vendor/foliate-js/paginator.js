@@ -425,6 +425,8 @@ export class Paginator extends HTMLElement {
     static observedAttributes = [
         'flow', 'gap', 'margin',
         'max-inline-size', 'max-block-size', 'max-column-count',
+        // oread: 'auto' | '1' | '2'，显式覆盖单/双页（见 attributeChangedCallback）
+        'columns',
     ]
     #root = this.attachShadow({ mode: 'closed' })
     #observer = new ResizeObserver(() => this.render())
@@ -636,6 +638,18 @@ export class Paginator extends HTMLElement {
             case 'max-column-count':
                 this.#top.style.setProperty('--_' + name, value)
                 break
+            // oread: 覆盖 foliate 的「横屏才双栏」规则。'1'/'2' 直接写死
+            // --_max-column-count-spread（内联样式优先于 @container / .vertical），
+            // 'auto' 或其它值移除覆盖、回到按方向自动判断。
+            // 这里不 render：调用方（applyTypographyToView）会在所有属性写完后统一重排，
+            // 避免一次翻页触发两遍重新分页。
+            case 'columns': {
+                const count = parseInt(value, 10)
+                if (count === 1 || count === 2)
+                    this.#top.style.setProperty('--_max-column-count-spread', `${count}`)
+                else this.#top.style.removeProperty('--_max-column-count-spread')
+                break
+            }
             case 'max-inline-size':
                 // needs explicit `render()` as it doesn't necessarily resize
                 this.#top.style.setProperty('--_' + name, value)

@@ -25,6 +25,12 @@ import {
   saveTypography,
   type ReaderTypography,
 } from '../../core/typography'
+import {
+  loadPageLayout,
+  maxInlineForLayout,
+  savePageLayout,
+  type PageLayout,
+} from '../../core/pageLayout'
 import ReaderDrawer from './ReaderDrawer'
 import SearchNav from './SearchNav'
 import { useBookSearch } from './useBookSearch'
@@ -35,10 +41,14 @@ import { Icon } from '../Icons'
 
 /**
  * 当前排版参数的签名：用来避免「打开书时同步应用一次、state 更新后又应用一次」
- * 造成的重复重新分页。
+ * 造成的重复重新分页。分页版式也算签名的一部分。
  */
-function typographyKey(typography: ReaderTypography, scrolled: boolean): string {
-  return JSON.stringify({ ...typography, scrolled })
+function typographyKey(
+  typography: ReaderTypography,
+  scrolled: boolean,
+  pageLayout: PageLayout,
+): string {
+  return JSON.stringify({ ...typography, scrolled, pageLayout })
 }
 
 /**
@@ -62,56 +72,63 @@ interface TypographyView {
  *
  * - 字号/行距/缩进/对齐 → 经 setStyles 注入章节文档（见 core/readerTheme）
  * - 页边距/版心宽度 → renderer 的 margin / gap / max-inline-size 属性
+ * - 单/双页 → renderer 的 columns 属性（foliate vendored 扩展）
  *
  * 返回本次应用的签名（供 effect 去重）。renderer 还没创建时返回 null。
  */
 function applyTypographyToView(
   view: TypographyView | null | undefined,
   typography: ReaderTypography,
+  pageLayout: PageLayout,
 ): string | null {
   const renderer = view?.renderer
   if (!renderer) return null
 
   const scrolled = renderer.getAttribute?.('flow') === 'scrolled'
   const width: number = renderer.getBoundingClientRect?.().width || window.innerWidth
-  const key = typographyKey(typography, scrolled)
+  const key = typographyKey(typography, scrolled, pageLayout)
+
+  /** 只在值真的变化时写属性（返回是否写过） */
+  const setAttr = (name: string, value: string): boolean => {
+    if (renderer.getAttribute?.(name) === value) return false
+    renderer.setAttribute?.(name, value)
+    return true
+  }
+
+  // 显式覆盖分栏数；'auto' 交还给 foliate 按容器方向判断。
+  // 滚动模式下 foliate 不分栏，这个属性没有副作用。
+  const columns = pageLayout === 'single' ? '1' : pageLayout === 'double' ? '2' : 'auto'
+  const columnsChanged = setAttr('columns', columns)
 
   if (typography.followBook) {
-    // 跟随书籍：把布局属性还原成 foliate 默认值（48px / 7% / 720px）
-    const changed =
-      (renderer.getAttribute?.('margin') ?? '48px') !== '48px' ||
-      (renderer.getAttribute?.('gap') ?? '7%') !== '7%' ||
-      (renderer.getAttribute?.('max-inline-size') ?? '720px') !== '720px'
-    if (changed) {
-      renderer.setAttribute?.('margin', '48px')
-      renderer.setAttribute?.('gap', '7%')
-      renderer.setAttribute?.('max-inline-size', '720px')
-      renderer.render?.()
-    }
+    // 跟随书籍：把布局属性还原成 foliate 默认值（48px / 7% / 720px）；
+    // 双页时版心仍要收窄，否则窄窗口只会分一栏。
+    const reflowed = setAttr('max-inline-size', `${maxInlineForLayout(pageLayout, 720, width)}px`)
+    const marginChanged = setAttr('margin', '48px')
+    const gapChanged = setAttr('gap', '7%')
     applyReaderTheme(renderer, typography, { scrolled })
+    // max-inline-size 会自己触发重排；只改了栏数/边距时要补一次
+    if (!reflowed && (columnsChanged || marginChanged || gapChanged)) renderer.render?.()
     return key
   }
 
+  // 自定义排版：双页时版心不能超过容器宽度的 75%，否则 ceil(宽/版心) 仍是 1
+  const maxInline = maxInlineForLayout(
+    pageLayout,
+    maxInlineSize(typography.fontSize, typography.language),
+    width,
+  )
   // max-inline-size 的 attributeChangedCallback 会自己触发 render；
   // 只有它没变时才需要手动重排（行距/字体/边距都会影响分页）
-  let reflowed = false
-  const maxInline = `${maxInlineSize(typography.fontSize, typography.language)}px`
-  if (renderer.getAttribute?.('max-inline-size') !== maxInline) {
-    renderer.setAttribute?.('max-inline-size', maxInline)
-    reflowed = true
-  }
-  if (renderer.getAttribute?.('margin') !== `${typography.margin}px`) {
-    renderer.setAttribute?.('margin', `${typography.margin}px`)
-  }
-  const gap = `${gapPercent(typography.margin, width)}%`
-  if (renderer.getAttribute?.('gap') !== gap) {
-    renderer.setAttribute?.('gap', gap)
-  }
+  const reflowed = setAttr('max-inline-size', `${maxInline}px`)
+  setAttr('margin', `${typography.margin}px`)
+  setAttr('gap', `${gapPercent(typography.margin, width)}%`)
 
   applyReaderTheme(renderer, typography, { scrolled })
   if (!reflowed) renderer.render?.()
   return key
 }
+
 
 
 interface Props {
@@ -157,6 +174,9 @@ export default function ReaderView({
   const [typography, setTypography] = useState<ReaderTypography>(() => loadTypography('zh'))
   /** 同步给「打开书籍」effect 里的 load 处理器（不依赖 React 渲染时机） */
   const typographyRef = useRef(typography)
+  /** 分页版式（全局记忆，默认自动） */
+  const [pageLayout, setPageLayout] = useState<PageLayout>(() => loadPageLayout())
+  const pageLayoutRef = useRef(pageLayout)
   /** 已经落到 renderer 上的排版签名，避免重复重新分页 */
   const appliedTypographyRef = useRef<string | null>(null)
   /** 排版胶囊里当前展开的设置组（null = 全部收起） */
@@ -284,7 +304,11 @@ export default function ReaderView({
         const nextTypography = loadTypography(language)
         typographyRef.current = nextTypography
         setTypography(nextTypography)
-        appliedTypographyRef.current = applyTypographyToView(view, nextTypography)
+        // 分页版式是全局偏好：打开新书也按当前记忆应用
+        const nextPageLayout = loadPageLayout()
+        pageLayoutRef.current = nextPageLayout
+        setPageLayout(nextPageLayout)
+        appliedTypographyRef.current = applyTypographyToView(view, nextTypography, nextPageLayout)
 
         // 翻页交互（参考官方 demo reader.js）：
         // 主文档绑定一次；每个章节文档加载完成时（load 事件）同样绑定——
@@ -356,29 +380,35 @@ export default function ReaderView({
     }
   }, [book.id, attachAnnotations, detachAnnotations, onDocPointerDown])
 
-  /** 排版变化：落到 renderer 上；签名相同则跳过（打开书时已同步应用过一次） */
+  /** 排版/版式变化：落到 renderer 上；签名相同则跳过（打开书时已同步应用过一次） */
   useEffect(() => {
     typographyRef.current = typography
+    pageLayoutRef.current = pageLayout
     const view = viewRef.current
     if (!view?.renderer) return
     const scrolled = view.renderer.getAttribute?.('flow') === 'scrolled'
-    if (appliedTypographyRef.current === typographyKey(typography, scrolled)) return
-    appliedTypographyRef.current = applyTypographyToView(view, typography)
-  }, [typography])
+    if (appliedTypographyRef.current === typographyKey(typography, scrolled, pageLayout)) return
+    appliedTypographyRef.current = applyTypographyToView(view, typography, pageLayout)
+  }, [typography, pageLayout])
 
   /**
    * 页边距是 px，落到 foliate 的 gap 却是百分比：窗口变宽后留白会跟着放大。
-   * 自定义排版时监听 resize（防抖 150ms）重算一次，跟随书籍时不用管。
+   * 自定义排版或强制双页时监听 resize（防抖 150ms）重算一次；
+   * 跟随书籍 + 自动/单页不需要（foliate 自己处理）。
    */
   useEffect(() => {
-    if (typography.followBook) return
+    if (typography.followBook && pageLayout !== 'double') return
     let timer: number | undefined
     const onResize = () => {
       window.clearTimeout(timer)
       timer = window.setTimeout(() => {
         const view = viewRef.current
         if (!view?.renderer) return
-        appliedTypographyRef.current = applyTypographyToView(view, typographyRef.current)
+        appliedTypographyRef.current = applyTypographyToView(
+          view,
+          typographyRef.current,
+          pageLayoutRef.current,
+        )
       }, 150)
     }
     window.addEventListener('resize', onResize)
@@ -386,7 +416,7 @@ export default function ReaderView({
       window.clearTimeout(timer)
       window.removeEventListener('resize', onResize)
     }
-  }, [typography.followBook])
+  }, [typography.followBook, pageLayout])
 
   /**
    * 面板里的任何改动都视为「改用自己的排版」并立即持久化；
@@ -403,6 +433,22 @@ export default function ReaderView({
       typographyRef.current = next
       return next
     })
+  }, [])
+
+  /**
+   * 分页版式：全局偏好，独立于「跟随书籍」，任何书都记住。
+   * 立即落到 renderer 并按当前文本位置（CFI）恢复 —— 重新分栏后
+   * 只按滚动偏移定位会漂一页，按 CFI 才是同一段文字。
+   */
+  const updatePageLayout = useCallback((next: PageLayout) => {
+    pageLayoutRef.current = next
+    setPageLayout(next)
+    savePageLayout(next)
+    const view = viewRef.current
+    if (!view?.renderer) return
+    const cfi = view.lastLocation?.cfi as string | undefined
+    appliedTypographyRef.current = applyTypographyToView(view, typographyRef.current, next)
+    if (cfi) view.goTo(cfi)
   }, [])
 
   /** 排版胶囊：点在外面收起当前弹出层（点在胶囊/弹出层里不关） */
@@ -508,6 +554,9 @@ export default function ReaderView({
     return () => window.removeEventListener('keydown', onFindKey, true)
   }, [search.query, search.prev, search.next])
 
+  /** TXT 走滚动模式：单/双页对它不生效，胶囊里给禁用提示 */
+  const scrollFlow = detectFormat(book.fileName) === 'txt'
+
   return (
     <div className={`reader ${ready ? 'ready' : ''}`}>
       {/*
@@ -546,6 +595,9 @@ export default function ReaderView({
         <TypographyDock
           value={typography}
           onChange={updateTypography}
+          pageLayout={pageLayout}
+          onPageLayoutChange={updatePageLayout}
+          scrollFlow={scrollFlow}
           section={typeSection}
           onSectionChange={setTypeSection}
           dockRef={typeDockRef}
