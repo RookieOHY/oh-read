@@ -1052,6 +1052,7 @@ html.tauri .traffic-lights {
 }
 
 /* 底部翻页胶囊：上一页 / 下一页。
+   尺寸与右侧排版胶囊对齐（内边距 6、按钮 40、间距 2）；
    图标在上、文字在下（与选择模式操作条同一约定）；
    底色用 --menu-solid：它悬在 iframe 书页上，半透明 + backdrop-filter 只会透字。 */
 .reader-nav {
@@ -1067,7 +1068,9 @@ html.tauri .traffic-lights {
   border-radius: 999px;
   background: var(--menu-solid);
   border: 1px solid var(--separator);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 14px 36px rgba(0, 0, 0, 0.24);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -1077,13 +1080,14 @@ html.tauri .traffic-lights {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  min-width: 66px;
-  height: 44px;
-  padding: 0 12px;
-  border-radius: 14px;
-  font-size: 11px;
+  gap: 1px;
+  min-width: 52px;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 10px;
   font-weight: 500;
+  line-height: 1.1;
   color: var(--text-primary);
   transition: background 120ms ease;
 }

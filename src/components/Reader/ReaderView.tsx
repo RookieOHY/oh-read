@@ -615,7 +615,7 @@ export default function ReaderView({
             className="reader-nav-btn"
             onClick={() => viewRef.current?.goLeft()}
           >
-            <Icon name="chevronLeft" size={18} />
+            <Icon name="chevronLeft" size={16} strokeWidth={1.75} />
             <span>上一页</span>
           </button>
           <button
@@ -623,7 +623,7 @@ export default function ReaderView({
             className="reader-nav-btn"
             onClick={() => viewRef.current?.goRight()}
           >
-            <Icon name="chevron" size={18} />
+            <Icon name="chevron" size={16} strokeWidth={1.75} />
             <span>下一页</span>
           </button>
         </nav>
