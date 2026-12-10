@@ -214,7 +214,14 @@ export function useAnnotations({ getView, getCurrentLabel }: UseAnnotationsOptio
   const aliveRef = useRef(false)
   /** 选区来自哪一章的文档（结束编辑后把焦点还回去用） */
   const activeDocRef = useRef<Document | null>(null)
-  const boundDocsRef = useRef<Array<{ doc: Document; handler: () => void }>>([])
+  const boundDocsRef = useRef<
+    Array<{
+      doc: Document
+      handler: () => void
+      /** 解绑拖动选区时的 selectionchange 监听并取消待执行的帧回调 */
+      cancel: () => void
+    }>
+  >([])
   const windowHandlerRef = useRef<{ type: string; fn: EventListener; capture: boolean } | null>(null)
   const detachRef = useRef<(() => void) | null>(null)
 
@@ -491,7 +498,34 @@ export function useAnnotations({ getView, getCurrentLabel }: UseAnnotationsOptio
         doc.addEventListener('keyup', handler)
         // 滚动会挪动选区：重新取一次，滚出视口就由 readSelection 收掉
         doc.addEventListener('wheel', handler, { passive: true })
-        boundDocsRef.current.push({ doc, handler })
+
+        /*
+         * 拖动选区的过程中也要换成自绘高亮。
+         * 只在 pointerup 时画的话，拖拽阶段看到的还是原生 ::selection ——
+         * 它铺满整条行盒，第一次出现的高度明显偏大，松手后才被纠正。
+         * 这里按帧节流地同步覆盖层；工具栏仍然只在 pointerup 后出现。
+         */
+        let raf = 0
+        const onSelectionChange = () => {
+          if (raf || !aliveRef.current) return
+          raf = window.requestAnimationFrame(() => {
+            raf = 0
+            if (!aliveRef.current) return
+            const sel = doc.getSelection()
+            if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
+              clearSelectionOverlay(doc)
+              return
+            }
+            paintSelectionOverlay(doc, sel.getRangeAt(0))
+          })
+        }
+        doc.addEventListener('selectionchange', onSelectionChange)
+        const cancel = () => {
+          if (raf) window.cancelAnimationFrame(raf)
+          raf = 0
+          doc.removeEventListener('selectionchange', onSelectionChange)
+        }
+        boundDocsRef.current.push({ doc, handler, cancel })
       }
 
       view.addEventListener('load', onLoad)
@@ -516,10 +550,11 @@ export function useAnnotations({ getView, getCurrentLabel }: UseAnnotationsOptio
 
       detachRef.current = () => {
         aliveRef.current = false
-        for (const { doc, handler } of boundDocsRef.current) {
+        for (const { doc, handler, cancel } of boundDocsRef.current) {
           doc.removeEventListener('pointerup', handler)
           doc.removeEventListener('keyup', handler)
           doc.removeEventListener('wheel', handler)
+          cancel()
           clearSelectionOverlay(doc)
         }
         boundDocsRef.current = []
