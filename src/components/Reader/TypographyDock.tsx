@@ -1,9 +1,9 @@
 /**
  * 排版胶囊（阅读页右侧垂直居中）
  *
- * 替代顶栏的 Aa/T 按钮：胶囊常驻，点击其中一个按钮才展开对应设置，
- * 一次只显示一组，避免整块面板遮住正文。
- * 交互：跟随书籍开关直接切换（蓝色为开），其余四项各有一个弹出层。
+ * 胶囊常驻，点击其中一个按钮才展开对应设置，一次只显示一组，
+ * 避免整块面板遮住正文。底部还承载两个直接动作：
+ * 上一页 / 下一页，以及「跟随书籍排版」开关（蓝色为开）。
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -37,6 +37,9 @@ interface Props {
   onPageLayoutChange: (layout: PageLayout) => void
   /** TXT 等滚动模式：分页版式不生效 */
   scrollFlow: boolean
+  /** 翻页动作（和设置按钮一起收进右侧胶囊） */
+  onPrevPage: () => void
+  onNextPage: () => void
   /** 当前展开的设置组；null 表示全部收起 */
   section: TypeSection | null
   onSectionChange: (section: TypeSection | null) => void
@@ -83,6 +86,8 @@ export default function TypographyDock({
   pageLayout,
   onPageLayoutChange,
   scrollFlow,
+  onPrevPage,
+  onNextPage,
   section,
   onSectionChange,
   dockRef,
@@ -149,7 +154,7 @@ export default function TypographyDock({
     <div
       className={`type-dock ${dimmed ? 'idle' : ''}`}
       role="toolbar"
-      aria-label="排版"
+      aria-label="阅读工具"
       aria-orientation="vertical"
       ref={dockRef}
       onPointerEnter={() => {
@@ -308,6 +313,29 @@ export default function TypographyDock({
       </DockSection>
 
       <span className="type-dock-sep" aria-hidden="true" />
+
+      <div className="type-dock-item">
+        <button
+          type="button"
+          className="type-dock-btn"
+          aria-label="上一页"
+          title="上一页"
+          onClick={onPrevPage}
+        >
+          <Icon name="chevronLeft" size={19} strokeWidth={1.75} />
+        </button>
+      </div>
+      <div className="type-dock-item">
+        <button
+          type="button"
+          className="type-dock-btn"
+          aria-label="下一页"
+          title="下一页"
+          onClick={onNextPage}
+        >
+          <Icon name="chevron" size={19} strokeWidth={1.75} />
+        </button>
+      </div>
 
       <div className="type-dock-item">
         <button

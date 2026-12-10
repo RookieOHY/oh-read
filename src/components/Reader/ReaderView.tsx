@@ -451,6 +451,14 @@ export default function ReaderView({
     if (cfi) view.goTo(cfi)
   }, [])
 
+  /** 翻页按钮（右侧胶囊底部）：方向交给 view，RTL 书它会自己换向 */
+  const goPrevPage = useCallback(() => {
+    void viewRef.current?.goLeft()
+  }, [])
+  const goNextPage = useCallback(() => {
+    void viewRef.current?.goRight()
+  }, [])
+
   /** 排版胶囊：点在外面收起当前弹出层（点在胶囊/弹出层里不关） */
   useEffect(() => {
     if (!typeSection) return
@@ -598,6 +606,8 @@ export default function ReaderView({
           pageLayout={pageLayout}
           onPageLayoutChange={updatePageLayout}
           scrollFlow={scrollFlow}
+          onPrevPage={goPrevPage}
+          onNextPage={goNextPage}
           section={typeSection}
           onSectionChange={setTypeSection}
           dockRef={typeDockRef}
@@ -606,28 +616,6 @@ export default function ReaderView({
 
       {/* 书页渲染区：foliate-view 挂载点（tabable，便于焦点管理） */}
       <div className="reader-stage" ref={containerRef} tabIndex={-1} />
-
-      {/* 底部翻页胶囊：常驻书页底部居中，图标在上、文字在下 */}
-      {ready && (
-        <nav className="reader-nav" aria-label="翻页">
-          <button
-            type="button"
-            className="reader-nav-btn"
-            onClick={() => viewRef.current?.goLeft()}
-          >
-            <Icon name="chevronLeft" size={16} strokeWidth={1.75} />
-            <span>上一页</span>
-          </button>
-          <button
-            type="button"
-            className="reader-nav-btn"
-            onClick={() => viewRef.current?.goRight()}
-          >
-            <Icon name="chevron" size={16} strokeWidth={1.75} />
-            <span>下一页</span>
-          </button>
-        </nav>
-      )}
 
       {/* 搜索结果导航：抽屉关掉之后，接着看下一条命中（⌘G / ⇧⌘G 同效） */}
       {search.query.trim() !== '' && (
