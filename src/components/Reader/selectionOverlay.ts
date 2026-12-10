@@ -19,8 +19,18 @@ const RECT_CLASS = 'oread-selection-rect'
 /** 加在 <html> 上时才隐藏原生高亮；清掉覆盖层即恢复浏览器默认选区 */
 const TIGHT_CLASS = 'oread-tight-selection'
 
-/** 色块相对行盒的厚度（≈ 字高 + 一点点呼吸感） */
-const THICKNESS_EM = 1.16
+/**
+ * 色块厚度 = 选中文字实际墨迹高度 × 1.04。
+ *
+ * 不能用固定的 1.16em：中文的方块字只占 em 框的 ~0.88，行距调大后
+ * 「1.16em」看起来仍有三分之一是空白。这里用 canvas 量一次选中文字的
+ * actualBoundingBox（含引号/下伸部），再留一点点呼吸感。
+ * 量不到（老引擎 / 字体异常）时退回 em 估算。
+ */
+const INK_PADDING = 1.04
+/** 墨迹再小也不低于这个厚度，避免全大写西文变成一条细线 */
+const MIN_THICKNESS_EM = 0.85
+const FALLBACK_THICKNESS_EM = 1.16
 
 const STYLE = `
 html.${TIGHT_CLASS} ::selection { background-color: transparent !important; }
@@ -77,6 +87,35 @@ export interface ChipBox {
 }
 
 /**
+ * 量选中文字的实际墨迹高度（CSS px）。
+ * canvas 与正文同源、同字体，量的是包含引号上下伸部的真实包围盒。
+ */
+export function inkThickness(
+  doc: Document,
+  style: Pick<CSSStyleDeclaration, 'fontStyle' | 'fontWeight' | 'fontSize' | 'fontFamily'> | null,
+  text: string,
+): number {
+  const fontSize = parseFloat(style?.fontSize ?? '') || 16
+  const fallback = fontSize * FALLBACK_THICKNESS_EM
+  if (!style) return fallback
+  try {
+    const canvas = doc.createElement('canvas')
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return fallback
+    ctx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+    // 一行里取前几十个字就够覆盖高低笔画；全是空白时用「国」兜底
+    const sample = text.replace(/\s+/g, ' ').trim().slice(0, 32) || '国'
+    const metrics = ctx.measureText(sample)
+    const ink = (metrics.actualBoundingBoxAscent || 0) + (metrics.actualBoundingBoxDescent || 0)
+    // 量不出来（0 / 异常值）或字体没有该字符时退回 em 估算
+    if (!(ink > fontSize * 0.5)) return fallback
+    return Math.max(fontSize * MIN_THICKNESS_EM, Math.min(fallback, ink * INK_PADDING))
+  } catch {
+    return fallback
+  }
+}
+
+/**
  * 一条行盒 → 自绘色块的几何（纯函数，便于单测）。
  *
  * 横排：收窄高度、在行盒里垂直居中；竖排：收窄宽度、水平居中。
@@ -84,12 +123,11 @@ export interface ChipBox {
  */
 export function selectionChip(
   rect: { left: number; top: number; width: number; height: number },
-  fontSize: number,
+  thickness: number,
   vertical: boolean,
   scrollX = 0,
   scrollY = 0,
 ): ChipBox {
-  const thickness = fontSize * THICKNESS_EM
   if (vertical) {
     const width = Math.min(rect.width, thickness)
     return {
@@ -124,15 +162,15 @@ export function paintSelectionOverlay(doc: Document, range: Range): void {
 
   const el = startElement(range)
   const computed = el ? win.getComputedStyle(el) : null
-  const fontSize = parseFloat(computed?.fontSize ?? '') || 16
   // 竖排书：行盒是竖长条，要收窄的是宽度而不是高度
   const vertical = /^vertical/i.test(computed?.writingMode ?? '')
+  const thickness = inkThickness(doc, computed, range.toString())
 
   for (const rect of Array.from(range.getClientRects())) {
     if (!rect.width || !rect.height) continue
     const chip = doc.createElement('div')
     chip.className = RECT_CLASS
-    const box = selectionChip(rect, fontSize, vertical, scrollX, scrollY)
+    const box = selectionChip(rect, thickness, vertical, scrollX, scrollY)
     chip.style.left = `${box.left}px`
     chip.style.top = `${box.top}px`
     chip.style.width = `${box.width}px`

@@ -9,7 +9,7 @@
 - 阅读页右侧常驻「Aa」排版胶囊（`Reader/TypographyDock.tsx`）：字号 / 行距 / 页边距 / 版式 / 字体五个按钮竖排，点一个才在按钮左侧弹出对应设置，一次只开一组；底部书本图标是「跟随书籍排版」开关（蓝色＝开）。静止 3 秒淡出到 35%，指针移入 / 键盘聚焦 / 打开弹层恢复。胶囊与弹出层用 `--menu-solid` 不透明近似色——半透明 + `backdrop-filter` 在 iframe 书页上不会模糊，只会透字。
 - 单页 / 双页（`core/pageLayout.ts`）三档：自动（默认，横屏且够宽才两栏）/ 单页 / 双页，全局记忆、不按书。落点是 renderer 的 `columns` 属性（vendor 对 foliate 的扩展，`auto`/`1`/`2`），双页还会把 `max-inline-size` 压到容器宽度的 75% 以内，否则 `ceil(宽/版心)` 仍是一栏；切换时按当前 CFI 恢复位置。TXT 滚动模式不适用，面板里禁用并提示。优化时不要改回只设 `max-column-count`：它在竖屏容器里不生效。
 - 底部翻页胶囊（`.reader-nav`）常驻阅读页底部居中：上一页 / 下一页，图标在上文字在下；按钮 40px、内边距 6px、间距 2px，与右侧排版胶囊同一尺寸和材质（`--menu-solid`）。翻页走 `foliate-view.goLeft()/goRight()`，RTL 书由 view 自己换向。
-- 选中文字的高亮是**自绘**的（`Reader/selectionOverlay.ts`）：原生 `::selection` 铺满整条行盒，行距调大后色块能有两倍字高；现在把原生高亮设为透明，按行盒中线画约 1.16em 高的圆角色块（竖排书收窄宽度）。覆盖层直接放进章节 iframe，翻页/缩放/滚动跟着文档走。清掉覆盖层即恢复原生选区，不要改成只改 `::selection` 颜色——高度问题还在。
+- 选中文字的高亮是**自绘**的（`Reader/selectionOverlay.ts`）：原生 `::selection` 铺满整条行盒，行距调大后色块能有两倍字高；现在把原生高亮设为透明，按行盒中线画一条色块。厚度不用固定的 em 值——用 canvas 的 `actualBoundingBox` 量选中文字的真实墨迹高度 ×1.04（中文方块字只占 em 框约 0.88，固定 1.16em 仍显胖），量不到时退回 1.16em；竖排书收窄宽度。覆盖层直接放进章节 iframe，翻页/缩放/滚动跟着文档走。清掉覆盖层即恢复原生选区，不要改成只改 `::selection` 颜色——高度问题还在。
 - 选中文字工具栏（`.selection-toolbar`）也悬在 iframe 上，底色必须用 `--menu-solid`，不要改回半透明 + `backdrop-filter`。
 - Apple HIG：跟随系统明暗（`prefers-color-scheme`），不提供应用内主题切换。
 - 书架卡片文本区固定两行：书名（单行省略）+ 阅读百分比；**不展示作者**。
