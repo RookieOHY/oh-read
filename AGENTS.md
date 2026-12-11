@@ -13,7 +13,7 @@
 - Apple HIG：跟随系统明暗（`prefers-color-scheme`），不提供应用内主题切换。
 - 书架卡片文本区固定两行：书名（单行省略）+ 阅读百分比；**不展示作者**。
 - 卡片不用 hover × 删除：长按进入选择模式（封面右下角蓝色圆形 √），底部居中胶囊操作条承载「移出 / 分组 / 置顶（取消置顶）/ 取消」。
-- 卡片 hover 右上角浮现「⋯」→ 书籍信息模态（`Library/BookInfoModal.tsx`，参考 Readest BookDetailModal）：格式/大小/导入时间/进度/文件名/指纹 + 打开/置顶/移出。置顶图钉放封面**左上角**，右上角留给「⋯」；隐藏态的浮现按钮必须 `pointer-events: none`，否则会拦截卡片点击。
+- 卡片 hover 右上角浮现「⋯」→ 书籍信息模态（`Library/BookInfoModal.tsx`，参考 Readest BookDetailModal）：**纯信息展示**（格式/大小/导入时间/进度/文件名），不放动作按钮；打开/置顶/移出走卡片本身与右键菜单。置顶图钉放封面**左上角**，右上角留给「⋯」；隐藏态的浮现按钮必须 `pointer-events: none`，否则会拦截卡片点击。
 - 标题栏交通灯由原生 `trafficLightPosition` 垂直居中，左侧留白用 `--traffic-gutter`，不要写死像素。
 - **命令的家是原生菜单栏**（`src/services/appMenu.ts`），标题栏只留高频入口：书架＝侧边栏切换 + 添加；阅读视图不渲染 App 标题栏，由 `reader-bar` 顶到窗口上沿承载交通灯。
 - 快捷键：⌘O 导入、⌘\ 侧边栏、⌘⇧T 目录、Esc 关排版弹出层/目录/返回书架。原生菜单 accelerator 与 JS keydown 双通道并存，必须经 `core/shortcuts.ts` 的 `runShortcutOnce` 去重。
@@ -26,6 +26,8 @@
 ## 代码约定
 
 - 破坏性/有竞态的数据操作收口到 `src/services/*`（如 `deleteService`、`importService`），并配单测。
+- 退出阅读时的释放统一走 `core/readerRelease.ts`：`view.close()` **只 unload 当前章节**，EPUB/CBZ 的 `book.destroy()`（Loader 缓存里其余章节与插图的 object URL）和 TXT 的 `dispose()` 必须补上；顺序与兜错有单测，不要在 ReaderView 里另写一套。
+- 章节文档（iframe）的引用只保留**当前这一章**：`useAnnotations` 的 `boundDocRef` 换章即摘监听并清覆盖层。改成数组累积会强引用已销毁的整章 DOM（含解码后的图片），翻几十章等于几十份死文档。
 - 轻量偏好（进度、置顶、侧栏开合）走 `localStorage`；书籍文件走 IndexedDB（`src/core/Storage.ts`）。
 - 封面 Blob 用 object URL 渲染，卸载必须 `revokeObjectURL`。
 - 提交前跑：`npm run build`、`npx vitest run`、`npx eslint src`（0 error）。

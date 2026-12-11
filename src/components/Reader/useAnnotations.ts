@@ -214,7 +214,14 @@ export function useAnnotations({ getView, getCurrentLabel }: UseAnnotationsOptio
   const aliveRef = useRef(false)
   /** 选区来自哪一章的文档（结束编辑后把焦点还回去用） */
   const activeDocRef = useRef<Document | null>(null)
-  const boundDocsRef = useRef<Array<{ doc: Document; handler: () => void }>>([])
+  /**
+   * 当前章节文档上的选区监听。
+   *
+   * 只保留「当前这一章」：如果每换一章都往数组里 push，被翻过去的整章
+   * Document（连同解码好的图片、样式）会因为这里的强引用一直留在内存里，
+   * 翻几十章就攒下几十份死文档 —— 直接违背内存优先约束。
+   */
+  const boundDocRef = useRef<{ doc: Document; handler: () => void } | null>(null)
   const windowHandlerRef = useRef<{ type: string; fn: EventListener; capture: boolean } | null>(null)
   const detachRef = useRef<(() => void) | null>(null)
 
@@ -486,12 +493,22 @@ export function useAnnotations({ getView, getCurrentLabel }: UseAnnotationsOptio
         if (!doc || !aliveRef.current) return
         // 换章了：旧选区的坐标与笔记面板的锚点都已作废
         dismiss()
+        // 摘掉上一章：监听 + 自绘覆盖层都清，别让强引用拖住已销毁的章节文档
+        const prev = boundDocRef.current
+        if (prev) {
+          prev.doc.removeEventListener('pointerup', prev.handler)
+          prev.doc.removeEventListener('keyup', prev.handler)
+          prev.doc.removeEventListener('wheel', prev.handler)
+          clearSelectionOverlay(prev.doc)
+          if (activeDocRef.current === prev.doc) activeDocRef.current = null
+          boundDocRef.current = null
+        }
         const handler = () => readSelection(view, doc)
         doc.addEventListener('pointerup', handler)
         doc.addEventListener('keyup', handler)
         // 滚动会挪动选区：重新取一次，滚出视口就由 readSelection 收掉
         doc.addEventListener('wheel', handler, { passive: true })
-        boundDocsRef.current.push({ doc, handler })
+        boundDocRef.current = { doc, handler }
       }
 
       view.addEventListener('load', onLoad)
@@ -516,13 +533,14 @@ export function useAnnotations({ getView, getCurrentLabel }: UseAnnotationsOptio
 
       detachRef.current = () => {
         aliveRef.current = false
-        for (const { doc, handler } of boundDocsRef.current) {
-          doc.removeEventListener('pointerup', handler)
-          doc.removeEventListener('keyup', handler)
-          doc.removeEventListener('wheel', handler)
-          clearSelectionOverlay(doc)
+        const bound = boundDocRef.current
+        if (bound) {
+          bound.doc.removeEventListener('pointerup', bound.handler)
+          bound.doc.removeEventListener('keyup', bound.handler)
+          bound.doc.removeEventListener('wheel', bound.handler)
+          clearSelectionOverlay(bound.doc)
         }
-        boundDocsRef.current = []
+        boundDocRef.current = null
         const w = windowHandlerRef.current
         if (w) window.removeEventListener(w.type, w.fn, w.capture)
         windowHandlerRef.current = null

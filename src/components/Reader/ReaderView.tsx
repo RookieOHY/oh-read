@@ -31,6 +31,7 @@ import {
   savePageLayout,
   type PageLayout,
 } from '../../core/pageLayout'
+import { releaseReader } from '../../core/readerRelease'
 import ReaderDrawer from './ReaderDrawer'
 import SearchNav from './SearchNav'
 import { useBookSearch } from './useBookSearch'
@@ -164,8 +165,6 @@ export default function ReaderView({
   const lastSaveRef = useRef(0)
   /** 最近一次 relocate 的进度快照（返回书架时补写用，避免节流丢进度） */
   const lastDetailRef = useRef<{ index: number; fraction: number; overall: number } | null>(null)
-  /** 当前书的 foliate book 对象（TXT 有 dispose 逻辑，卸载时统一释放 blob URL） */
-  const bookObjRef = useRef<any>(null)
   /** 目录数据（book.toc，打开后取一次） */
   const [toc, setToc] = useState<FoliateTocItem[]>([])
   /** 当前章节 href（relocate 的 tocItem.href → 目录高亮） */
@@ -286,7 +285,6 @@ export default function ReaderView({
           const txtBook = await buildTxtBook(book.file, book.hash, book.title)
           if (cancelled) return
           await view.open(txtBook)
-          bookObjRef.current = txtBook
           // TXT 用滚动模式：中文长文滚动阅读是主流习惯（参考 Legado/微信读书），
           // 且避开分页模式在"章节内容不足一页"时的末页定位边界问题
           view.renderer?.setAttribute?.('flow', 'scrolled')
@@ -366,16 +364,9 @@ export default function ReaderView({
           updatedAt: Date.now(),
         })
       }
-      try {
-        // TXT 的 book 对象带有 dispose（revoke 全部章节 blob URL）——
-        // 放在 close 之前，确保渲染器持有过的 URL 都被释放
-        bookObjRef.current?.dispose?.()
-        view?.close()
-        view?.remove()
-      } catch {
-        // 忽略关闭异常
-      }
-      bookObjRef.current = null
+      // 释放渲染器 + book 自己的缓存（顺序与兜错见 core/readerRelease）：
+      // view.close() 只 unload 当前章节，图片/其余章节的 object URL 靠 book.destroy
+      releaseReader(view)
       viewRef.current = null
     }
   }, [book.id, attachAnnotations, detachAnnotations, onDocPointerDown])
