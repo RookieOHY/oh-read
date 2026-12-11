@@ -57,3 +57,15 @@ export interface TxtChapter {
   title: string
   text: string
 }
+
+/**
+ * TXT 章节的轻量元信息（不含正文）。
+ *
+ * 打开书时只需要它来建 foliate 的 section 列表（标题、进度权重），
+ * 正文按章从 IndexedDB 现取 —— 见 core/Storage 的 saveTxtBook。
+ */
+export interface TxtChapterMeta {
+  title: string
+  /** 进度权重：正文字符数 + 标题字符数 */
+  size: number
+}

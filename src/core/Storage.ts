@@ -10,16 +10,20 @@
  *   阅读时用 getBook(id) 按需取完整记录。
  */
 
-import type { BookMetaLite, BookRecord, TxtChapter } from './Book'
+import type { BookMetaLite, BookRecord, TxtChapter, TxtChapterMeta } from './Book'
 import { isUsableAnnotation, type Annotation } from './annotations'
 
 /** 数据库名与版本（结构变更时递增 DB_VERSION 并在 onupgradeneeded 里做迁移） */
 const DB_NAME = 'oread'
-const DB_VERSION = 4
+const DB_VERSION = 5
 /** 书籍表名 */
 const BOOK_STORE = 'books'
-/** TXT 章节切分缓存表（key = 内容指纹 hash） */
+/** v3 的 TXT 整本缓存（v5 起只作为一次性迁移来源，不再写入） */
 const TXT_CACHE_STORE = 'txtCache'
+/** v5：TXT 元信息（每章标题 + 进度权重），不存正文 */
+const TXT_META_STORE = 'txtMeta'
+/** v5：TXT 每章正文（key = [hash, index]），按需读取 */
+const TXT_CHAPTER_STORE = 'txtChapters'
 /** 标注表（高亮 / 书签 / 笔记，key = 标注 id，按 hash 索引） */
 const ANNOTATION_STORE = 'annotations'
 
@@ -51,6 +55,14 @@ function openDB(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(ANNOTATION_STORE)) {
         const ann = db.createObjectStore(ANNOTATION_STORE, { keyPath: 'id' })
         ann.createIndex('hash', 'hash', { unique: false })
+      }
+      // v5：TXT 正文从「整本一条记录」拆成「每章一条」——
+      // 整本缓存一读就是几十 MB 的 structured clone，内存优先约束下不可接受。
+      if (!db.objectStoreNames.contains(TXT_META_STORE)) {
+        db.createObjectStore(TXT_META_STORE, { keyPath: 'hash' })
+      }
+      if (!db.objectStoreNames.contains(TXT_CHAPTER_STORE)) {
+        db.createObjectStore(TXT_CHAPTER_STORE, { keyPath: ['hash', 'index'] })
       }
     }
 
@@ -178,15 +190,63 @@ export async function getBookByHash(hash: string): Promise<BookRecord | null> {
 }
 
 // ---------------------------------------------------------------------------
-// TXT 章节切分缓存（key = 内容指纹 hash）
+// TXT 章节缓存（v5：元信息与正文分开存）
 // ---------------------------------------------------------------------------
 
-/** 保存 TXT 章节切分结果（打开时切分一次，之后直接读缓存） */
-export async function saveTxtCache(hash: string, chapters: TxtChapter[]): Promise<void> {
-  await withStore(TXT_CACHE_STORE, 'readwrite', store => store.put(chapters, hash))
+/**
+ * 保存整本 TXT 切分结果：元信息 + 每章正文，单事务写入。
+ *
+ * 为什么按章拆开：老实现是 `store.put(chapters, hash)`，读缓存时要把整本
+ * 正文 structured clone 回内存（24 MB 文件 ≈ 17 MB JS 字符串常驻），
+ * 与「章节懒加载」的约束相悖。现在打开时只读元信息，正文用一章取一章。
+ */
+export async function saveTxtBook(hash: string, chapters: TxtChapter[]): Promise<void> {
+  const db = await openDB()
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction([TXT_META_STORE, TXT_CHAPTER_STORE], 'readwrite')
+    tx.objectStore(TXT_META_STORE).put({
+      hash,
+      chapters: chapters.map(chapter => ({
+        title: chapter.title,
+        size: Math.max(1, chapter.text.length + chapter.title.length),
+      })),
+    })
+    const texts = tx.objectStore(TXT_CHAPTER_STORE)
+    chapters.forEach((chapter, index) => texts.put({ hash, index, text: chapter.text }))
+    tx.oncomplete = () => {
+      db.close()
+      resolve()
+    }
+    const fail = () => {
+      db.close()
+      reject(tx.error)
+    }
+    tx.onerror = fail
+    tx.onabort = fail
+  })
 }
 
-/** 读取 TXT 章节切分缓存（未切分过时返回 null） */
+/** 读取 TXT 元信息（未切分过时返回 null） */
+export async function loadTxtMeta(hash: string): Promise<TxtChapterMeta[] | null> {
+  const record = await withStore<{ chapters: TxtChapterMeta[] } | undefined>(
+    TXT_META_STORE,
+    'readonly',
+    store => store.get(hash),
+  )
+  return record?.chapters ?? null
+}
+
+/** 读取一章正文（按需；找不到返回 null） */
+export async function loadTxtChapter(hash: string, index: number): Promise<string | null> {
+  const record = await withStore<{ text: string } | undefined>(
+    TXT_CHAPTER_STORE,
+    'readonly',
+    store => store.get([hash, index]),
+  )
+  return record?.text ?? null
+}
+
+/** 读取 v3/v4 的整本缓存（只用于迁移到按章存储） */
 export async function loadTxtCache(hash: string): Promise<TxtChapter[] | null> {
   const cached = await withStore<TxtChapter[] | undefined>(
     TXT_CACHE_STORE,
@@ -194,6 +254,39 @@ export async function loadTxtCache(hash: string): Promise<TxtChapter[] | null> {
     store => store.get(hash),
   )
   return cached ?? null
+}
+
+/** 迁移完成后删掉整本缓存，别让同一本书在库里存两份 */
+export async function dropTxtCache(hash: string): Promise<void> {
+  await withStore(TXT_CACHE_STORE, 'readwrite', store => store.delete(hash))
+}
+
+/**
+ * 删除一本书的 TXT 章节缓存（元信息 + 每章正文 + v3/v4 的整本旧记录）。
+ *
+ * 删书时必须调用：按章拆开后正文是 200 条独立记录，不清理的话文件从书架
+ * 移除后几十 MB 正文还会永久留在库里。撤销删除不恢复缓存 —— 记录里有原始
+ * 文件，重开时重新切分一次即可，比在撤销窗口里常驻整本正文划算。
+ */
+export async function clearTxtBook(hash: string): Promise<void> {
+  const db = await openDB()
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction([TXT_META_STORE, TXT_CHAPTER_STORE, TXT_CACHE_STORE], 'readwrite')
+    tx.objectStore(TXT_META_STORE).delete(hash)
+    tx.objectStore(TXT_CACHE_STORE).delete(hash)
+    // 键是 [hash, index]：用范围一次性删掉该书的全部章节，不用先读 key 列表
+    tx.objectStore(TXT_CHAPTER_STORE).delete(IDBKeyRange.bound([hash, 0], [hash, Infinity]))
+    tx.oncomplete = () => {
+      db.close()
+      resolve()
+    }
+    const fail = () => {
+      db.close()
+      reject(tx.error)
+    }
+    tx.onerror = fail
+    tx.onabort = fail
+  })
 }
 
 // ---------------------------------------------------------------------------

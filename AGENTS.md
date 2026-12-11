@@ -28,6 +28,7 @@
 - 破坏性/有竞态的数据操作收口到 `src/services/*`（如 `deleteService`、`importService`），并配单测。
 - 退出阅读时的释放统一走 `core/readerRelease.ts`：`view.close()` **只 unload 当前章节**，EPUB/CBZ 的 `book.destroy()`（Loader 缓存里其余章节与插图的 object URL）和 TXT 的 `dispose()` 必须补上；顺序与兜错有单测，不要在 ReaderView 里另写一套。
 - 章节文档（iframe）的引用只保留**当前这一章**：`useAnnotations` 的 `boundDocRef` 换章即摘监听并清覆盖层。改成数组累积会强引用已销毁的整章 DOM（含解码后的图片），翻几十章等于几十份死文档。
+- TXT 正文**不进内存常驻**：`txtMeta` 只存每章标题与字数，正文在 `txtChapters` 按 `[hash, index]` 现取（`saveTxtBook` / `loadTxtChapter`）。不要退回「整本 chapters 数组读进内存」或往 `txtCache` 写整本（该表只是 v3/v4 的一次性迁移来源）。`section.load()` 因此允许返回 Promise。
 - 轻量偏好（进度、置顶、侧栏开合）走 `localStorage`；书籍文件走 IndexedDB（`src/core/Storage.ts`）。
 - 封面 Blob 用 object URL 渲染，卸载必须 `revokeObjectURL`。
 - 提交前跑：`npm run build`、`npx vitest run`、`npx eslint src`（0 error）。

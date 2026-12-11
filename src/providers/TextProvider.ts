@@ -9,16 +9,24 @@
  * - 章节切分用"规则组竞争"：一组标题正则切出的单章超过 5 万字，
  *   说明这组规则不适用（切漏了），换下一组；全部失败则按字数分块
  * - 每章生成一段简单 HTML（标题 + 段落），以 blob URL 提供给渲染器，
- *   dispose 时统一 revoke，避免内存驻留
- * - 切分结果按内容指纹缓存到 IndexedDB（core/Storage 的 txtCache 表），
- *   避免每次打开全量重新切分（8MB 全本切分约百毫秒级）
+ *   unload / dispose 时统一 revoke，避免内存驻留
+ * - 切分结果按内容指纹缓存到 IndexedDB：v5 起拆成「元信息 + 每章正文」两张表
+ *   （core/Storage 的 txtMeta / txtChapters），打开时只读标题与字数，
+ *   正文按章现取 —— 不再把整本书常驻内存
+ * - 老的整本缓存（txtCache）在首次打开时自动迁移，迁移完删除旧记录
  *
  * 后续优化（TODO）：首次切分仍在主线程，超大文件可移入 Web Worker。
  */
 
 import type { FoliateBook } from '../types/foliate'
-import type { TxtChapter } from '../core/Book'
-import { loadTxtCache, saveTxtCache } from '../core/Storage'
+import type { TxtChapter, TxtChapterMeta } from '../core/Book'
+import {
+  dropTxtCache,
+  loadTxtCache,
+  loadTxtChapter,
+  loadTxtMeta,
+  saveTxtBook,
+} from '../core/Storage'
 
 // ---------------------------------------------------------------------------
 // 编码探测
@@ -216,25 +224,63 @@ function chapterToHtml(chapter: TxtChapter, index: number): string {
 ${paragraphs}</body></html>`
 }
 
+/** 切分结果 → 轻量元信息（打开书只需要这份，正文按章另取） */
+export function chaptersToMeta(chapters: TxtChapter[]): TxtChapterMeta[] {
+  return chapters.map(chapter => ({
+    title: chapter.title,
+    size: Math.max(1, chapter.text.length + chapter.title.length),
+  }))
+}
+
 /**
  * 构建 foliate book 接口对象（TXT 专用）。
- * 用法：view.open(await buildTxtBook(file, 书名))
+ * 用法：view.open(await buildTxtBook(file, hash, 书名))
  *
- * 切分结果会缓存到 IndexedDB（key = 内容指纹 hash），
- * 第二次打开同一本书时直接读缓存，跳过全量解码与切分。
+ * 内存策略（内存优先约束）：
+ * - 打开时只把「每章标题 + 字符数」读进内存，正文按章从 IndexedDB 现取
+ * - 首次切分 / 老版本整本缓存写入按章记录期间，正文暂存内存兜底；
+ *   写成功后立刻丢掉，之后阅读不再常驻整本
+ * - 每章的 blob URL 在渲染器离开该章（unload）时 revoke
  */
 export async function buildTxtBook(file: Blob, hash: string, fallbackTitle: string): Promise<FoliateBook> {
-  // 先查缓存：命中则跳过全量解码与切分（大文件的性能关键路径）
-  let chapters = await loadTxtCache(hash)
-  if (!chapters) {
-    const encoding = await detectTxtEncoding(file)
-    const text = new TextDecoder(encoding).decode(await file.arrayBuffer())
-    chapters = splitTxtChapters(text)
-    // 缓存失败不影响阅读（存储满等异常静默）
-    void saveTxtCache(hash, chapters).catch(err => console.warn('TXT 切分缓存失败：', err))
+  // 先查元信息：命中则跳过全量解码与切分（大文件的性能关键路径）
+  let meta = await loadTxtMeta(hash)
+  /**
+   * 缓存写入完成前（或写入失败时）的正文兜底。
+   * 写成功即置空 —— 内存里不再留着整本书。
+   */
+  let fallback: TxtChapter[] | null = null
+
+  if (!meta) {
+    // v3/v4 的整本缓存：读一次、拆成按章记录，然后删掉整本副本
+    const legacy = await loadTxtCache(hash)
+    if (legacy) {
+      meta = chaptersToMeta(legacy)
+      fallback = legacy
+      void saveTxtBook(hash, legacy)
+        .then(() => dropTxtCache(hash))
+        .then(() => {
+          fallback = null
+        })
+        .catch(err => console.warn('TXT 缓存迁移失败，暂用内存副本：', err))
+    } else {
+      const encoding = await detectTxtEncoding(file)
+      const text = new TextDecoder(encoding).decode(await file.arrayBuffer())
+      const chapters = splitTxtChapters(text)
+      meta = chaptersToMeta(chapters)
+      fallback = chapters
+      // 缓存失败不影响阅读（存储满等异常静默），只是这轮继续用内存副本
+      void saveTxtBook(hash, chapters)
+        .then(() => {
+          fallback = null
+        })
+        .catch(err => console.warn('TXT 切分缓存失败，暂用内存副本：', err))
+    }
   }
 
-  // blob URL 缓存：同一章多次进入只创建一次；dispose 时统一释放
+  const chapterMeta = meta
+  let disposed = false
+  // blob URL 缓存：同一章多次进入只创建一次；unload / dispose 时释放
   const urls = new Map<number, string>()
   const releaseUrl = (index: number) => {
     const url = urls.get(index)
@@ -252,24 +298,29 @@ export async function buildTxtBook(file: Blob, hash: string, fallbackTitle: stri
     },
     dir: 'ltr',
     // 章节列表：每章一个 section，size 用字符数（进度引擎据此估算全书比例）
-    sections: chapters.map((chapter, index) => ({
+    sections: chapterMeta.map((chapter, index) => ({
       id: String(index),
-      size: Math.max(1, chapter.text.length + chapter.title.length),
+      size: chapter.size,
       linear: 'yes',
-      // load() 返回章节文档的 blob URL
-      load: () => {
-        let url = urls.get(index)
-        if (!url) {
-          url = URL.createObjectURL(new Blob([chapterToHtml(chapter, index)], { type: 'text/html' }))
-          urls.set(index, url)
-        }
+      // 正文按需取：缓存写完前走内存副本，之后每章从 IndexedDB 现读
+      load: async () => {
+        const ready = urls.get(index)
+        if (ready) return ready
+        const text = fallback?.[index]?.text ?? (await loadTxtChapter(hash, index))
+        if (text == null) throw new Error(`TXT 第 ${index + 1} 章正文缺失`)
+        // 读正文期间本书被关掉：别再造 URL（造了也没人 revoke）
+        if (disposed) return ''
+        const url = URL.createObjectURL(
+          new Blob([chapterToHtml({ title: chapter.title, text }, index)], { type: 'text/html' }),
+        )
+        urls.set(index, url)
         return url
       },
       // unload()：渲染器离开该章时释放该章的 blob URL
       unload: () => releaseUrl(index),
     })),
     // 目录：纯章节列表
-    toc: chapters.map((chapter, index) => ({
+    toc: chapterMeta.map((chapter, index) => ({
       label: chapter.title,
       href: `#${index}`,
       subitems: [],
@@ -278,7 +329,7 @@ export async function buildTxtBook(file: Blob, hash: string, fallbackTitle: stri
     // 目录点击跳转：href 形如 "#3"，解析为第 3 章（foliate 的 view.goTo 内部走这里）
     resolveHref(href: string) {
       const index = Number(href.slice(1))
-      if (!Number.isInteger(index) || index < 0 || index >= chapters.length) return null
+      if (!Number.isInteger(index) || index < 0 || index >= chapterMeta.length) return null
       return { index, anchor: (doc: Document) => doc.getElementById(`oread-ch-${index}`) }
     },
     // progress.js 所需的两个定位方法（不实现则全书进度引擎不会初始化）
@@ -289,10 +340,12 @@ export async function buildTxtBook(file: Blob, hash: string, fallbackTitle: stri
       // 锚到该章标题元素；找不到时退回文档根
       return doc.getElementById(`oread-ch-${id}`) ?? doc.documentElement
     },
-    // 渲染结束时释放全部 blob URL（ReaderView 的 cleanup 调用）
+    // 渲染结束时释放全部 blob URL 与内存兜底（ReaderView 的 cleanup 调用）
     dispose: () => {
+      disposed = true
       urls.forEach(url => URL.revokeObjectURL(url))
       urls.clear()
+      fallback = null
     },
   }
 }

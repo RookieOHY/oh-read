@@ -17,6 +17,7 @@ vi.mock('../core/Storage', () => ({
   addBook: vi.fn(),
   listAnnotations: vi.fn(),
   clearAnnotations: vi.fn(),
+  clearTxtBook: vi.fn(),
   putAnnotation: vi.fn(),
 }))
 vi.mock('../core/progress', () => ({
@@ -25,7 +26,15 @@ vi.mock('../core/progress', () => ({
   clearProgress: vi.fn(),
 }))
 
-import { getBook, deleteBook, addBook, listAnnotations, clearAnnotations, putAnnotation } from '../core/Storage'
+import {
+  getBook,
+  deleteBook,
+  addBook,
+  listAnnotations,
+  clearAnnotations,
+  clearTxtBook,
+  putAnnotation,
+} from '../core/Storage'
 import { loadProgress, saveProgress, clearProgress } from '../core/progress'
 import { removeBook, restoreBooks } from './deleteService'
 
@@ -76,6 +85,17 @@ describe('removeBook', () => {
     // 暂存的是完整记录，文件本体必须是原始 Blob（而不是空 Blob）
     expect(pending.record.file).toBe(FILE_BLOB)
     expect(pending.record).toEqual(RECORD)
+  })
+
+  it('TXT 书删除时清掉按章正文，EPUB 不碰 TXT 缓存', async () => {
+    await removeBook(LITE) // LITE.format === 'txt'
+    expect(clearTxtBook).toHaveBeenCalledWith('hash-1')
+
+    // EPUB 的章节在文件里，没有独立的 TXT 正文记录
+    vi.mocked(deleteBook).mockClear()
+    vi.mocked(getBook).mockResolvedValue({ ...RECORD, format: 'epub' })
+    await removeBook(LITE)
+    expect(clearTxtBook).toHaveBeenCalledTimes(1)
   })
 
   it('删除时清理进度，但保留进度快照供撤销恢复', async () => {

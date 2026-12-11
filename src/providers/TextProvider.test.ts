@@ -6,10 +6,11 @@
  * - 竞争判定：切漏（单章超阈值）时换下一组
  * - 无标记文本的按字数分块兜底
  * - 编码探测（UTF-8 / GB18030）
+ * - 元信息投影（打开书只需要标题与字数，不含正文）
  */
 
 import { describe, it, expect } from 'vitest'
-import { splitTxtChapters, detectTxtEncoding } from './TextProvider'
+import { chaptersToMeta, splitTxtChapters, detectTxtEncoding } from './TextProvider'
 
 describe('splitTxtChapters - 中文章回', () => {
   it('识别「第X章」标题并正确切分', () => {
@@ -129,5 +130,19 @@ describe('detectTxtEncoding', () => {
     for (let i = 0; i < 200; i++) gbkBytes.set(unit, i * unit.length)
     const blob = new Blob([gbkBytes])
     expect(await detectTxtEncoding(blob)).toBe('gb18030')
+  })
+})
+
+describe('chaptersToMeta', () => {
+  it('只保留标题与字数，不携带正文', () => {
+    const meta = chaptersToMeta([
+      { title: '第一章 开始', text: '正文一二三' },
+      { title: '第二章 继续', text: '' },
+    ])
+    expect(meta.map(c => c.title)).toEqual(['第一章 开始', '第二章 继续'])
+    // size = 正文长度 + 标题长度；空章也至少为 1（进度权重不能是 0）
+    expect(meta[0].size).toBe('正文一二三'.length + '第一章 开始'.length)
+    expect(meta[1].size).toBe('第二章 继续'.length)
+    expect(meta[0]).not.toHaveProperty('text')
   })
 })

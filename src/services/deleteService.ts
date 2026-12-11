@@ -17,6 +17,7 @@ import type { Annotation } from '../core/annotations'
 import {
   addBook,
   clearAnnotations,
+  clearTxtBook,
   deleteBook,
   getBook,
   listAnnotations,
@@ -42,10 +43,13 @@ export async function removeBook(book: BookMetaLite): Promise<PendingDelete> {
   // ② 进度与标注快照（撤销时要恢复）
   const progress = loadProgress(book.hash)
   const annotations = await listAnnotations(book.hash)
-  // ③ 真正删除 + 清理进度与标注
+  // ③ 真正删除 + 清理进度、标注与 TXT 章节缓存
   await deleteBook(book.id)
   clearProgress(book.hash)
   await clearAnnotations(book.hash)
+  // TXT 的正文按章存在库里（几十 MB 级），不清理会永久残留；
+  // 撤销删除后重开书会重新切分一次，换来的是不用在撤销窗口里常驻整本正文
+  if (record.format === 'txt') await clearTxtBook(book.hash)
   return { record, progress, annotations }
 }
 

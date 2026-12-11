@@ -14,8 +14,11 @@ export interface FoliateSection {
   size?: number
   /** 是否属于线性阅读序列（EPUB 的 linear 属性；TXT 固定 'yes'） */
   linear?: string
-  /** 加载该章内容，返回可渲染的 URL（通常是 blob: URL） */
-  load: () => string
+  /**
+   * 加载该章内容，返回可渲染的 URL（通常是 blob: URL）。
+   * 允许异步：TXT 的正文按章从 IndexedDB 现取，不在内存里常驻整本。
+   */
+  load: () => string | Promise<string>
   /** 渲染器离开该章时调用（释放 blob URL 等） */
   unload?: () => void
 }
