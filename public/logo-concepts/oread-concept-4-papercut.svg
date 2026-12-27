@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="squircle"><rect width="1024" height="1024" rx="224"/></clipPath>
+    <linearGradient id="bg" x1="120" y1="70" x2="890" y2="960" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9544C2"/>
+      <stop offset=".55" stop-color="#7428A7"/>
+      <stop offset="1" stop-color="#561782"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="20" stdDeviation="16" flood-color="#270645" flood-opacity=".34"/>
+    </filter>
+  </defs>
+  <g transform="translate(100 100) scale(.8046875)">
+    <g clip-path="url(#squircle)">
+      <rect width="1024" height="1024" fill="url(#bg)"/>
+      <g transform="translate(512 512) scale(1.08) translate(-512 -428)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <g stroke="#d5b8ea" stroke-width="38" opacity=".18" transform="translate(0 -38)">
+          <path d="M520 286C445 292 362 302 282 326L190 473C295 514 411 533 508 508Z"/>
+          <path d="M520 286C606 303 710 333 824 374L785 554C680 565 581 552 508 508Z"/>
+        </g>
+        <g stroke="#d5b8ea" stroke-width="40" opacity=".34" transform="translate(0 -19)">
+          <path d="M520 286C445 292 362 302 282 326L190 473C295 514 411 533 508 508Z"/>
+          <path d="M520 286C606 303 710 333 824 374L785 554C680 565 581 552 508 508Z"/>
+        </g>
+        <g stroke="#fff" stroke-width="46" filter="url(#shadow)">
+          <path d="M520 286C445 292 362 302 282 326L190 473C295 514 411 533 508 508Z"/>
+          <path d="M520 286C606 303 710 333 824 374L785 554C680 565 581 552 508 508Z"/>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

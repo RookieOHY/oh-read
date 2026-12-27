@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="squircle"><rect width="1024" height="1024" rx="224"/></clipPath>
+    <linearGradient id="bg" x1="150" y1="80" x2="870" y2="940" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7D32AE"/>
+      <stop offset="1" stop-color="#5F1D8C"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(100 100) scale(.8046875)">
+    <g clip-path="url(#squircle)">
+      <rect width="1024" height="1024" fill="url(#bg)"/>
+      <g fill="#fff">
+        <path d="M470 278C382 274 292 294 222 328C205 337 195 353 192 372L166 536C161 568 181 595 213 592C297 584 381 561 443 531C464 521 477 501 479 478L498 311C501 291 489 279 470 278Z"/>
+        <path d="M554 278C646 284 737 313 807 359C822 369 830 386 827 405L802 563C797 594 774 613 746 607C666 589 587 567 541 536C525 525 518 507 520 486L526 311C527 291 537 277 554 278Z"/>
+      </g>
+    </g>
+  </g>
+</svg>

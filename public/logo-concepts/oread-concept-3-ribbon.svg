@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="squircle"><rect width="1024" height="1024" rx="224"/></clipPath>
+    <radialGradient id="bg" cx="0" cy="0" r="1" gradientTransform="translate(248 204) rotate(47) scale(1010)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#913FC0"/>
+      <stop offset="1" stop-color="#632091"/>
+    </radialGradient>
+  </defs>
+  <g transform="translate(100 100) scale(.8046875)">
+    <g clip-path="url(#squircle)">
+      <rect width="1024" height="1024" fill="url(#bg)"/>
+      <g transform="translate(512 512) scale(1.08) translate(-512 -475)" fill="none" stroke="#fff" stroke-width="54" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M512 302C446 260 338 286 288 360C240 430 244 552 304 618C358 677 449 691 512 648C575 691 666 677 720 618C780 552 784 430 736 360C686 286 578 260 512 302Z"/>
+        <path d="M512 302V648"/>
+      </g>
+    </g>
+  </g>
+</svg>
