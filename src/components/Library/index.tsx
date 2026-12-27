@@ -650,8 +650,6 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
     heroBook && continueBookProgress(progressMap[heroBook.hash]) > 0
       ? Math.min(100, Math.round((progressMap[heroBook.hash] ?? 0) * 100))
       : 0
-  const heroEyebrow =
-    heroStatus === 'reading' ? '继续阅读' : heroStatus === 'finished' ? '已读完' : '开始阅读'
   const heroButtonLabel =
     heroStatus === 'reading' ? '继续阅读' : heroStatus === 'finished' ? '再次阅读' : '开始阅读'
 
@@ -853,10 +851,6 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
             )}
 
             <div className="hero-info">
-              <span className="continue-eyebrow">
-                <Icon name="reading" size={13} />
-                {heroEyebrow}
-              </span>
               <h2 className="continue-title" title={heroBook.title}>
                 {heroBook.title}
               </h2>
