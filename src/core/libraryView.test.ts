@@ -39,6 +39,7 @@ describe('书架视图偏好', () => {
     expect(loadLibraryView()).toBe('grid')
     expect(normalizeLibraryView('list')).toBe('list')
     expect(normalizeLibraryView('cards')).toBe('cards')
+    expect(normalizeLibraryView('shelf')).toBe('shelf')
     expect(normalizeLibraryView('grid')).toBe('grid')
     expect(normalizeLibraryView('table')).toBe('grid')
     expect(normalizeLibraryView(null)).toBe('grid')
@@ -51,6 +52,8 @@ describe('书架视图偏好', () => {
     expect(loadLibraryView()).toBe('grid')
     saveLibraryView('cards')
     expect(loadLibraryView()).toBe('cards')
+    saveLibraryView('shelf')
+    expect(loadLibraryView()).toBe('shelf')
   })
 })
 

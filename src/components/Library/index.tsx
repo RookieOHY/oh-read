@@ -469,6 +469,126 @@ function BookFeatureCard({
   )
 }
 
+/** 书脊尺寸与配色种子：同一本书在不同窗口宽度下保持稳定 */
+function spineShape(book: BookMetaLite) {
+  let value = 2166136261
+  for (let i = 0; i < book.hash.length; i++) {
+    value ^= book.hash.charCodeAt(i)
+    value = Math.imul(value, 16777619)
+  }
+  const seed = value >>> 0
+  const titleLength = Array.from(book.title).length
+  const width = 31 + (seed % 6) * 3 + (titleLength > 8 ? 2 : 0)
+  const height =
+    156 +
+    ((seed >>> 4) % 5) * 8 +
+    Math.min(14, Math.max(0, titleLength - 6) * 2)
+  const fontSize =
+    titleLength > 16 ? 10.5 : titleLength > 10 ? 11.5 : Math.min(13, Math.max(11, width * 0.34))
+  return { width, height, fontSize, hue: seed % 360 }
+}
+
+/** 书架视图：把封面裁成竖立书脊，书名直接排在书脊正面 */
+function BookSpine({
+  book,
+  pinned,
+  selected,
+  selectionMode,
+  onOpen,
+  onLongPress,
+  onToggleSelect,
+  onContextMenu,
+  onShowInfo,
+}: {
+  book: BookMetaLite
+  pinned: boolean
+  selected: boolean
+  selectionMode: boolean
+  onOpen: (book: BookMetaLite) => void
+  onLongPress: (book: BookMetaLite) => void
+  onToggleSelect: (book: BookMetaLite) => void
+  onContextMenu: (e: React.MouseEvent, book: BookMetaLite) => void
+  onShowInfo: (book: BookMetaLite) => void
+}) {
+  const press = useLongPressSelection(selectionMode, () => onLongPress(book))
+  const shape = spineShape(book)
+  const fallbackBackground = `linear-gradient(155deg, hsl(${shape.hue} 42% 42%), hsl(${shape.hue} 34% 20%))`
+
+  const handleClick = () => {
+    if (press.consumeSuppressedClick()) return
+    if (selectionMode) onToggleSelect(book)
+    else onOpen(book)
+  }
+
+  return (
+    <div
+      className={`shelf-spine-item${selected ? ' selected' : ''}`}
+      role="button"
+      tabIndex={0}
+      aria-pressed={selectionMode ? selected : undefined}
+      aria-label={
+        selectionMode
+          ? `${selected ? '取消选择' : '选择'}《${book.title}》`
+          : `打开《${book.title}》`
+      }
+      title={selectionMode ? book.title : `${book.title}（长按选择）`}
+      style={{ width: shape.width + 14 }}
+      onClick={handleClick}
+      onContextMenu={e => onContextMenu(e, book)}
+      onPointerDown={press.onPointerDown}
+      onPointerMove={press.onPointerMove}
+      onPointerUp={press.onPointerUp}
+      onPointerCancel={press.onPointerCancel}
+      onPointerLeave={press.onPointerLeave}
+      onKeyDown={e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          if (selectionMode) onToggleSelect(book)
+          else onOpen(book)
+        }
+      }}
+    >
+      <div className="shelf-spine-frame" style={{ width: shape.width, height: shape.height }}>
+        <div className="shelf-spine" style={{ background: fallbackBackground }}>
+          <BookCover book={book} alt="" className="shelf-spine-art" />
+          <span className="shelf-spine-title" style={{ fontSize: shape.fontSize }}>
+            {book.title}
+          </span>
+
+          {selected && (
+            <span className="shelf-spine-check" aria-hidden="true">
+              <Icon name="check" size={11} />
+            </span>
+          )}
+          {!selected && pinned && (
+            <span className="shelf-spine-pin" role="img" aria-label="已置顶">
+              <Icon name="pin" size={9} />
+            </span>
+          )}
+          {!selected && isNewBook(book) && (
+            <span className="shelf-spine-new" aria-label="最近新增">新</span>
+          )}
+        </div>
+
+        {!selectionMode && (
+          <button
+            className="book-more shelf-spine-more"
+            title="书籍信息"
+            aria-label={`查看《${book.title}》的信息`}
+            onPointerDown={e => e.stopPropagation()}
+            onClick={e => {
+              e.stopPropagation()
+              onShowInfo(book)
+            }}
+          >
+            <Icon name="more" size={15} />
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 /** 列表视图的单行书籍 */
 function BookRow({
   book,
@@ -590,7 +710,7 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set())
   /** 置顶的书籍 id 列表（localStorage 持久化） */
   const [pinnedIds, setPinnedIds] = useState<string[]>(() => loadPinned())
-  /** 书架展示方式：封面网格 / 列表 / 卡片（localStorage 记忆） */
+  /** 书架展示方式：封面网格 / 列表 / 卡片 / 书架（localStorage 记忆） */
   const [view, setView] = useState<LibraryView>(() => loadLibraryView())
   /** 当前筛选 */
   const [filter, setFilter] = useState<LibraryFilter>('all')
@@ -898,6 +1018,7 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
           target === e.currentTarget ||
           target.classList.contains('shelf-grid') ||
           target.classList.contains('shelf-feature-grid') ||
+          target.classList.contains('shelf-books') ||
           target.classList.contains('book-list-body') ||
           target.classList.contains('shelf-empty')
         ) {
@@ -939,6 +1060,16 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
             onClick={() => changeView('cards')}
           >
             <Icon name="displayCard" size={16} />
+          </button>
+          <button
+            type="button"
+            className={view === 'shelf' ? 'active' : ''}
+            aria-pressed={view === 'shelf'}
+            title="书架视图"
+            aria-label="书架视图"
+            onClick={() => changeView('shelf')}
+          >
+            <Icon name="shelf" size={16} />
           </button>
         </div>
       </div>
@@ -1254,13 +1385,33 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
             ))}
           </div>
         </div>
-      ) : (
+      ) : view === 'cards' ? (
         <div className="shelf-feature-grid">
           {visibleBooks.map(book => (
             <BookFeatureCard
               key={book.id}
               book={book}
               progress={progressMap[book.hash]}
+              pinned={pinnedIds.includes(book.id)}
+              selected={selectedIds.has(book.id)}
+              selectionMode={selectionMode}
+              onOpen={onOpen}
+              onLongPress={startSelection}
+              onToggleSelect={toggleSelect}
+              onContextMenu={(e, target) => {
+                e.preventDefault()
+                setMenu({ x: e.clientX, y: e.clientY, book: target })
+              }}
+              onShowInfo={showInfo}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="shelf-books">
+          {visibleBooks.map(book => (
+            <BookSpine
+              key={book.id}
+              book={book}
               pinned={pinnedIds.includes(book.id)}
               selected={selectedIds.has(book.id)}
               selectionMode={selectionMode}

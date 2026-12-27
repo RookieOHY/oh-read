@@ -27,10 +27,11 @@ export type IconName =
   | 'check'
   /** 卡片右上角「更多」（书籍信息） */
   | 'more'
-  /** 书架视图切换：封面网格 / 列表 / 卡片 */
+  /** 书架视图切换：封面网格 / 列表 / 卡片 / 书架 */
   | 'grid'
   | 'list'
   | 'displayCard'
+  | 'shelf'
   /** 书架统计：本周阅读（时钟） */
   | 'clock'
   /** 阅读抽屉：AI 大纲 */
@@ -180,6 +181,15 @@ const iconPaths: Record<IconName, ReactNode> = {
       <rect x="3" y="4" width="18" height="16" rx="3" />
       <path d="M7 8.5h6M7 12h4M7 15.5h5" />
       <rect x="14" y="7" width="4" height="6" rx="0.8" />
+    </>
+  ),
+  /** 书架视图：一块搁板上竖立三本书 */
+  shelf: (
+    <>
+      <path d="M3 20h18" />
+      <rect x="4" y="8" width="4" height="12" rx="0.8" />
+      <rect x="10" y="5" width="4" height="15" rx="0.8" />
+      <path d="M17 20V7l3-.8 1 13.3z" />
     </>
   ),
   /** 时钟：本周阅读统计 */

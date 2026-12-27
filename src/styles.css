@@ -28,6 +28,11 @@
   --text-secondary: #86868b;
   --accent: var(--brand);
   --separator: rgba(0, 0, 0, 0.1);
+  /* 书架视图：暖木搁板与书脊落影 */
+  --shelf-wood-top: #dec09d;
+  --shelf-wood: #b9855d;
+  --shelf-wood-edge: #8f5f3f;
+  --shelf-wood-shadow: rgba(72, 39, 18, 0.23);
   /* 右键菜单毛玻璃底色（亮色） */
   --menu-bg: rgba(248, 248, 250, 0.82);
   /* 菜单材质的不透明近似色：浮在正文上方时用它，避免 iframe 文字透上来 */
@@ -80,6 +85,10 @@
     /* 暗色下提高明度，延续 Logo 紫相的同时保证文字与控件对比度 */
     --accent: #ad69d3;
     --separator: rgba(255, 255, 255, 0.12);
+    --shelf-wood-top: #b59678;
+    --shelf-wood: #8d694e;
+    --shelf-wood-edge: #674a36;
+    --shelf-wood-shadow: rgba(0, 0, 0, 0.34);
     /* 右键菜单毛玻璃底色（暗色） */
     --menu-bg: rgba(44, 44, 46, 0.82);
     --menu-solid: #2c2c2e;
@@ -1229,6 +1238,191 @@ html.tauri .traffic-lights {
 
 .feature-card-ring-track { stroke: rgba(255, 255, 255, 0.24); }
 .feature-card-ring-value { stroke-linecap: round; }
+
+/* 书架视图：固定行高的实木搁板 + 随封面生成纹理的竖立书脊 */
+.shelf-books {
+  --shelf-row-height: 244px;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: flex-end;
+  margin-top: 18px;
+  padding: 0 10px;
+  border: 1px solid var(--separator);
+  border-radius: 14px;
+  overflow: hidden;
+  background-color: var(--bg-elevated);
+  background-image: linear-gradient(
+    to bottom,
+    transparent 0 216px,
+    var(--shelf-wood-top) 217px 219px,
+    var(--shelf-wood) 219px 224px,
+    var(--shelf-wood-edge) 224px 228px,
+    var(--shelf-wood-shadow) 229px 233px,
+    transparent 234px 244px
+  );
+  background-size: 100% var(--shelf-row-height);
+  background-repeat: repeat-y;
+}
+
+.shelf-spine-item {
+  position: relative;
+  flex: 0 0 auto;
+  height: var(--shelf-row-height);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 28px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.shelf-spine-frame {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.shelf-spine {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 3px 4px 4px 3px;
+  overflow: hidden;
+  box-shadow:
+    5px 9px 15px rgba(26, 19, 16, 0.23),
+    1px 2px 4px rgba(26, 19, 16, 0.18),
+    inset 1px 0 rgba(255, 255, 255, 0.2);
+  transition: transform 170ms ease, box-shadow 170ms ease;
+}
+
+.shelf-spine::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.18), transparent 23%, transparent 72%, rgba(0, 0, 0, 0.24)),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.1), transparent 18%, rgba(0, 0, 0, 0.08) 66%, rgba(0, 0, 0, 0.42));
+  box-shadow: inset 1px 0 rgba(255, 255, 255, 0.2), inset -1px 0 rgba(0, 0, 0, 0.25);
+}
+
+.shelf-spine-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+}
+
+.shelf-spine-art img {
+  object-position: center;
+  transform: scale(1.16);
+  filter: saturate(0.94) brightness(0.88);
+  transition: transform 180ms ease, filter 180ms ease;
+}
+
+.shelf-spine-art .book-cover-fallback {
+  font-size: 22px;
+  color: rgba(255, 255, 255, 0.86);
+  background: transparent;
+}
+
+.shelf-spine-title {
+  position: absolute;
+  top: 22px;
+  bottom: 10px;
+  left: 50%;
+  z-index: 2;
+  transform: translateX(-50%);
+  color: #fff;
+  font-weight: 680;
+  line-height: 1.1;
+  letter-spacing: 0.035em;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.64), 0 0 8px rgba(0, 0, 0, 0.2);
+}
+
+.shelf-spine-check,
+.shelf-spine-pin,
+.shelf-spine-new {
+  position: absolute;
+  top: 4px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+
+.shelf-spine-check,
+.shelf-spine-pin {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.46);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.24);
+}
+
+.shelf-spine-check {
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translateX(-50%);
+  background: var(--accent);
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.92);
+  animation: book-check-in 140ms ease;
+}
+
+.shelf-spine-check svg { stroke-width: 2.4; }
+.shelf-spine-pin { left: 3px; }
+
+.shelf-spine-new {
+  right: 3px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 5px;
+  background: rgba(31, 137, 69, 0.9);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.shelf-spine-more {
+  top: -11px;
+  right: -8px;
+  z-index: 5;
+  width: 22px;
+  height: 22px;
+}
+
+.shelf-spine-item:hover .shelf-spine,
+.shelf-spine-item:focus-within .shelf-spine {
+  transform: translateY(-6px);
+  box-shadow:
+    6px 14px 20px rgba(26, 19, 16, 0.28),
+    1px 3px 5px rgba(26, 19, 16, 0.18),
+    inset 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.shelf-spine-item:hover .shelf-spine-art img { transform: scale(1.22); filter: saturate(1) brightness(0.92); }
+.shelf-spine-item:focus-visible { outline: none; }
+.shelf-spine-item:focus-visible .shelf-spine { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shelf-spine-item.selected .shelf-spine { box-shadow: 0 0 0 2px var(--accent), 5px 12px 18px rgba(26, 19, 16, 0.26); }
+
+.shelf-spine-item:hover .shelf-spine-more,
+.shelf-spine-item:focus-within .shelf-spine-more {
+  opacity: 1;
+  pointer-events: auto;
+}
 
 /* 列表视图（C 方案）：一行一本，小封面 + 进度 + 状态 + 阅读时长 */
 .book-list {
@@ -2800,6 +2994,8 @@ html.tauri .traffic-lights {
     grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
     gap: 12px;
   }
+
+  .shelf-books { padding: 0 5px; }
 
   .feature-card { border-radius: 18px; }
   .feature-card-head {
