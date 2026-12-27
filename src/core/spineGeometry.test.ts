@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bookSpineSeed, resolveContentLength, spineGeometry } from './spineGeometry'
+import { bookSpineSeed, resolveContentLength, spineGeometry, spinePose } from './spineGeometry'
 
 describe('resolveContentLength', () => {
   it('优先使用导入时保存的等效字数', () => {
@@ -28,14 +28,31 @@ describe('spineGeometry', () => {
   it('厚度与高度有上下限，超大合集不会撑破书架', () => {
     const tiny = spineGeometry(seed, 1)
     const huge = spineGeometry(seed, 50_000_000)
-    expect(tiny.width).toBeGreaterThanOrEqual(30)
+    expect(tiny.width).toBeGreaterThanOrEqual(22)
     expect(tiny.height).toBeGreaterThanOrEqual(154)
-    expect(huge.width).toBeLessThanOrEqual(66)
+    expect(huge.width).toBeLessThanOrEqual(46)
     expect(huge.height).toBeLessThanOrEqual(200)
   })
 
   it('相同 hash 的书籍种子始终稳定', () => {
     expect(bookSpineSeed('same-book')).toBe(bookSpineSeed('same-book'))
     expect(bookSpineSeed('same-book')).not.toBe(bookSpineSeed('other-book'))
+  })
+})
+
+describe('spinePose', () => {
+  it('同一本书的姿态与间隙稳定，不随渲染次数变化', () => {
+    expect(spinePose(123456)).toEqual(spinePose(123456))
+  })
+
+  it('多数书直立，同时会生成轻靠、横放与不同间隙', () => {
+    const poses = Array.from({ length: 5000 }, (_, seed) => spinePose(seed))
+    const kinds = new Set(poses.map(pose => pose.kind))
+    const gaps = new Set(poses.map(pose => pose.gap))
+    expect(kinds).toEqual(new Set(['upright', 'lean-left', 'lean-right', 'fallen']))
+    expect(gaps).toEqual(new Set([0, 3, 8, 12, 16, 24]))
+    expect(poses.filter(pose => pose.kind === 'upright').length).toBeGreaterThan(1000)
+    expect(poses.filter(pose => pose.kind === 'fallen').length).toBeLessThan(700)
+    expect(poses.every(pose => Math.abs(pose.angle) >= 3 && Math.abs(pose.angle) <= 6 || pose.angle === 0)).toBe(true)
   })
 })

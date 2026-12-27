@@ -58,6 +58,7 @@ import {
   bookSpineSeed,
   resolveContentLength,
   spineGeometry,
+  spinePose,
 } from '../../core/spineGeometry'
 import { Icon } from '../Icons'
 import BookInfoModal from './BookInfoModal'
@@ -478,10 +479,11 @@ function BookFeatureCard({
 function spineShape(book: BookMetaLite) {
   const seed = bookSpineSeed(book.hash)
   const { width, height } = spineGeometry(seed, resolveContentLength(book))
+  const pose = spinePose(seed)
   const titleLength = Array.from(book.title).length
   const fontSize =
     titleLength > 16 ? 10.5 : titleLength > 10 ? 11.5 : Math.min(13, Math.max(11, width * 0.34))
-  return { width, height, fontSize, hue: seed % 360 }
+  return { width, height, fontSize, hue: seed % 360, pose }
 }
 
 /** 书架视图：把封面裁成竖立书脊，书名直接排在书脊正面 */
@@ -508,6 +510,7 @@ function BookSpine({
 }) {
   const press = useLongPressSelection(selectionMode, () => onLongPress(book))
   const shape = spineShape(book)
+  const fallen = shape.pose.kind === 'fallen'
   const fallbackBackground = `linear-gradient(155deg, hsl(${shape.hue} 42% 42%), hsl(${shape.hue} 34% 20%))`
 
   const handleClick = () => {
@@ -518,7 +521,7 @@ function BookSpine({
 
   return (
     <div
-      className={`shelf-spine-item${selected ? ' selected' : ''}`}
+      className={`shelf-spine-item${selected ? ' selected' : ''}${fallen ? ' fallen' : ''}`}
       role="button"
       tabIndex={0}
       aria-pressed={selectionMode ? selected : undefined}
@@ -528,7 +531,10 @@ function BookSpine({
           : `打开《${book.title}》`
       }
       title={selectionMode ? book.title : `${book.title}（长按选择）`}
-      style={{ width: shape.width + 14 }}
+      style={{
+        width: fallen ? shape.height + 4 : shape.width + 4,
+        marginRight: shape.pose.gap,
+      }}
       onClick={handleClick}
       onContextMenu={e => onContextMenu(e, book)}
       onPointerDown={press.onPointerDown}
@@ -544,7 +550,14 @@ function BookSpine({
         }
       }}
     >
-      <div className="shelf-spine-frame" style={{ width: shape.width, height: shape.height }}>
+      <div
+        className="shelf-spine-frame"
+        style={{
+          width: shape.width,
+          height: shape.height,
+          transform: fallen || shape.pose.angle === 0 ? undefined : `rotate(${shape.pose.angle}deg)`,
+        }}
+      >
         <div className="shelf-spine" style={{ background: fallbackBackground }}>
           <BookCover book={book} alt="" className="shelf-spine-art" />
           <span className="shelf-spine-title" style={{ fontSize: shape.fontSize }}>

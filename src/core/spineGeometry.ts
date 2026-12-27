@@ -5,12 +5,33 @@ export interface SpineGeometry {
   height: number
 }
 
+export type SpinePoseKind = 'upright' | 'lean-left' | 'lean-right' | 'fallen'
+
+export interface SpinePose {
+  kind: SpinePoseKind
+  /** 直立书绕底边中心旋转的角度；负值向左靠，正值向右靠 */
+  angle: number
+  /** 与右边下一本书之间的间隙 */
+  gap: number
+}
+
 export interface SpineContentSource {
   contentLength?: number
   fileSize?: number
 }
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
+
+/** 把低熵输入（连续数字等）也均匀扩散到全部 32 位，供姿态各分段稳定取值。 */
+function mixSeed(seed: number): number {
+  let value = seed >>> 0
+  value ^= value >>> 16
+  value = Math.imul(value, 0x7feb352d)
+  value ^= value >>> 15
+  value = Math.imul(value, 0x846ca68b)
+  value ^= value >>> 16
+  return value >>> 0
+}
 
 /** FNV-1a：只用于稳定的微小幅差与无封面底色。 */
 export function bookSpineSeed(hash: string): number {
@@ -39,12 +60,31 @@ export function resolveContentLength(book: SpineContentSource): number {
  */
 export function spineGeometry(seed: number, contentLength: number): SpineGeometry {
   const length = Number.isFinite(contentLength) && contentLength > 0 ? contentLength : 50_000
-  const widthCurve = 30 + 24 * Math.log10(Math.max(length, 10_000) / 30_000)
+  // 电子书的“厚度”只给一个小幅视觉提示：普通单本约 30px，超长合集最多 46px。
+  const widthCurve = 20 + 18 * Math.log10(Math.max(length, 10_000) / 30_000)
   const heightCurve = 154 + 18 * Math.log10(Math.max(length, 20_000) / 20_000)
   const widthJitter = (seed % 3) - 1
   const heightJitter = ((seed >>> 3) % 5) - 2
   return {
-    width: clamp(Math.round(widthCurve + widthJitter), 30, 66),
+    width: clamp(Math.round(widthCurve + widthJitter), 22, 46),
     height: clamp(Math.round(heightCurve + heightJitter), 154, 200),
   }
+}
+
+/** 稳定生成摆放姿态：大部分直立，约 1/11 横放，其余向某一侧轻靠。 */
+export function spinePose(seed: number): SpinePose {
+  const mixed = mixSeed(seed)
+  const fallenRoll = mixed % 100
+  if (fallenRoll < 9) return { kind: 'fallen', angle: 0, gap: 12 }
+
+  const gapRoll = (mixed >>> 8) % 100
+  const gap = gapRoll < 38 ? 0 : gapRoll < 70 ? 3 : gapRoll < 88 ? 8 : gapRoll < 96 ? 16 : 24
+  const leanRoll = (mixed >>> 16) % 100
+  if (leanRoll < 28) {
+    return { kind: 'lean-left', angle: -(3 + ((mixed >>> 24) % 4)), gap }
+  }
+  if (leanRoll < 56) {
+    return { kind: 'lean-right', angle: 3 + ((mixed >>> 24) % 4), gap }
+  }
+  return { kind: 'upright', angle: 0, gap }
 }
