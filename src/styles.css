@@ -811,6 +811,13 @@ html.tauri .traffic-lights {
   margin-top: 18px;
 }
 
+.shelf-feature-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+  margin-top: 18px;
+}
+
 .shelf-empty {
   display: flex;
   flex-direction: column;
@@ -983,7 +990,9 @@ html.tauri .traffic-lights {
 }
 
 .book-card:hover .book-more,
-.book-card:focus-within .book-more {
+.book-card:focus-within .book-more,
+.feature-card:hover .book-more,
+.feature-card:focus-within .book-more {
   opacity: 1;
   pointer-events: auto;
 }
@@ -1051,6 +1060,170 @@ html.tauri .traffic-lights {
   /* 选中对勾比常规图标略粗，小尺寸下更挺 */
   stroke-width: 2.4;
 }
+
+/* 卡片视图：上方浅色文字区 + 右上角封面 + 下方主色进度区 */
+.feature-card {
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: 1.06;
+  min-width: 0;
+  border-radius: 22px;
+  overflow: hidden;
+  cursor: pointer;
+  color: #fff;
+  background: linear-gradient(145deg, #9c5cc4, #7a2fa8 48%, #2f123f);
+  box-shadow: 0 10px 24px rgba(24, 18, 32, 0.12), 0 2px 6px rgba(24, 18, 32, 0.08);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.feature-card::after {
+  content: '';
+  position: absolute;
+  inset: 42% 0 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.17));
+}
+
+.feature-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 15px 30px rgba(24, 18, 32, 0.18), 0 3px 8px rgba(24, 18, 32, 0.1);
+}
+
+.feature-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.feature-card.selected {
+  box-shadow: 0 0 0 2px var(--accent), 0 12px 28px rgba(24, 18, 32, 0.18);
+}
+
+.feature-card-head {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  height: 44%;
+  padding: 16px 17px 12px;
+  border-radius: 21px 21px 38px 38px;
+  background: #f5f4f6;
+  color: #18181a;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.11);
+}
+
+.feature-card-title {
+  display: -webkit-box;
+  max-width: 67%;
+  overflow: hidden;
+  font-size: clamp(20px, 2.2vw, 26px);
+  font-weight: 720;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.feature-card-author {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 67%;
+  margin-top: 9px;
+  overflow: hidden;
+  color: #252527;
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.feature-card-author > :last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.feature-card-by {
+  flex-shrink: 0;
+  color: rgba(24, 24, 26, 0.46);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.feature-card-cover {
+  position: absolute;
+  top: 13%;
+  right: 7%;
+  z-index: 4;
+  width: 31%;
+  border-radius: 9px;
+  box-shadow: 0 16px 26px rgba(0, 0, 0, 0.28), 0 4px 9px rgba(0, 0, 0, 0.2);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.feature-card:hover .feature-card-cover {
+  transform: translateY(-3px);
+  box-shadow: 0 20px 30px rgba(0, 0, 0, 0.32), 0 5px 10px rgba(0, 0, 0, 0.2);
+}
+
+.feature-card-foot {
+  position: absolute;
+  inset: 44% 0 0;
+  z-index: 3;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 17px 16px;
+}
+
+.feature-card-progress-copy { min-width: 0; }
+
+.feature-card-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: rgba(255, 255, 255, 0.76);
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.feature-card-status .book-new-badge {
+  height: 17px;
+  padding: 0 6px;
+  background: rgba(255, 255, 255, 0.17);
+  color: #fff;
+}
+
+.feature-card-percent {
+  margin-top: 6px;
+  color: #fff;
+  font-size: 46px;
+  font-weight: 650;
+  line-height: 0.95;
+  letter-spacing: -0.065em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.feature-card-ring {
+  flex-shrink: 0;
+  width: 43px;
+  height: 43px;
+  margin-bottom: 1px;
+}
+
+.feature-card-ring svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.feature-card-ring circle {
+  fill: none;
+  stroke-width: 4.6;
+}
+
+.feature-card-ring-track { stroke: rgba(255, 255, 255, 0.24); }
+.feature-card-ring-value { stroke: #fff; stroke-linecap: round; }
 
 /* 列表视图（C 方案）：一行一本，小封面 + 进度 + 状态 + 阅读时长 */
 .book-list {
@@ -2617,6 +2790,23 @@ html.tauri .traffic-lights {
     grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
     gap: calc(var(--space) * 2);
   }
+
+  .shelf-feature-grid {
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 12px;
+  }
+
+  .feature-card { border-radius: 18px; }
+  .feature-card-head {
+    padding: 12px 12px 10px;
+    border-radius: 17px 17px 28px 28px;
+  }
+  .feature-card-title { font-size: 19px; }
+  .feature-card-author { margin-top: 6px; font-size: 11px; }
+  .feature-card-cover { right: 6%; width: 32%; }
+  .feature-card-foot { padding: 0 12px 12px; }
+  .feature-card-percent { font-size: 38px; }
+  .feature-card-ring { width: 34px; height: 34px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

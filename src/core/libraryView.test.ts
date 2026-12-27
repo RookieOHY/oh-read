@@ -38,6 +38,7 @@ describe('书架视图偏好', () => {
   it('默认封面网格，非法值回落 grid', () => {
     expect(loadLibraryView()).toBe('grid')
     expect(normalizeLibraryView('list')).toBe('list')
+    expect(normalizeLibraryView('cards')).toBe('cards')
     expect(normalizeLibraryView('grid')).toBe('grid')
     expect(normalizeLibraryView('table')).toBe('grid')
     expect(normalizeLibraryView(null)).toBe('grid')
@@ -48,6 +49,8 @@ describe('书架视图偏好', () => {
     expect(loadLibraryView()).toBe('list')
     saveLibraryView('grid')
     expect(loadLibraryView()).toBe('grid')
+    saveLibraryView('cards')
+    expect(loadLibraryView()).toBe('cards')
   })
 })
 

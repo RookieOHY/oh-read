@@ -5,8 +5,7 @@
  *   - 顶部标题 + 视图切换（封面网格 / 列表）
  *   - 阅读概览：继续阅读主卡片 + 本周阅读 / 累计阅读统计（A 方案主结构）
  *   - 筛选胶囊：全部 / 在读 / 读完 / 未读
- *   - 全部书籍：封面网格（B 方案 2:3 封面 + 封面底部进度线）
- *     或可切换的列表视图（C 方案：一行一本）
+ *   - 全部书籍：封面网格、列表，或随封面主色变化的卡片视图
  *
  * 交互：
  * - 左键点击 / Enter / 空格 → 打开书籍（切换到阅读视图）
@@ -331,6 +330,138 @@ function BookCard({
   )
 }
 
+/** 卡片视图：参考信息卡结构，上方书名与作者，下方状态、进度和圆环 */
+function BookFeatureCard({
+  book,
+  progress,
+  pinned,
+  selected,
+  selectionMode,
+  onOpen,
+  onLongPress,
+  onToggleSelect,
+  onContextMenu,
+  onShowInfo,
+}: {
+  book: BookMetaLite
+  progress?: number
+  pinned: boolean
+  selected: boolean
+  selectionMode: boolean
+  onOpen: (book: BookMetaLite) => void
+  onLongPress: (book: BookMetaLite) => void
+  onToggleSelect: (book: BookMetaLite) => void
+  onContextMenu: (e: React.MouseEvent, book: BookMetaLite) => void
+  onShowInfo: (book: BookMetaLite) => void
+}) {
+  const press = useLongPressSelection(selectionMode, () => onLongPress(book))
+  const [palette, setPalette] = useState<CoverPalette>(DEFAULT_COVER_PALETTE)
+  const status = bookReadingStatus(progress)
+  const hasProgress = progress != null && progress > 0.001
+  const percent = hasProgress ? Math.min(100, Math.round(progress * 100)) : 0
+
+  const handleClick = () => {
+    if (press.consumeSuppressedClick()) return
+    if (selectionMode) onToggleSelect(book)
+    else onOpen(book)
+  }
+
+  return (
+    <div
+      className={`feature-card${selected ? ' selected' : ''}`}
+      role="button"
+      tabIndex={0}
+      aria-pressed={selectionMode ? selected : undefined}
+      aria-label={
+        selectionMode
+          ? `${selected ? '取消选择' : '选择'}《${book.title}》`
+          : `打开《${book.title}》`
+      }
+      title={selectionMode ? book.title : `${book.title}（长按选择）`}
+      style={{ background: buildCoverBackdrop(palette) }}
+      onClick={handleClick}
+      onContextMenu={e => onContextMenu(e, book)}
+      onPointerDown={press.onPointerDown}
+      onPointerMove={press.onPointerMove}
+      onPointerUp={press.onPointerUp}
+      onPointerCancel={press.onPointerCancel}
+      onPointerLeave={press.onPointerLeave}
+      onKeyDown={e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          if (selectionMode) onToggleSelect(book)
+          else onOpen(book)
+        }
+      }}
+    >
+      <div className="feature-card-head">
+        <div className="feature-card-title" title={book.title}>{book.title}</div>
+        <div className="feature-card-author">
+          <span className="feature-card-by">作者</span>
+          <span title={book.author || '未知作者'}>{book.author || '未知作者'}</span>
+        </div>
+      </div>
+
+      <BookCover
+        book={book}
+        alt={book.title}
+        className="feature-card-cover"
+        onPalette={value => setPalette(value)}
+      >
+        {pinned && !selected && (
+          <span className="book-pin" role="img" aria-label="已置顶">
+            <Icon name="pin" size={11} />
+          </span>
+        )}
+        {!selectionMode && (
+          <button
+            className="book-more"
+            title="书籍信息"
+            aria-label={`查看《${book.title}》的信息`}
+            onPointerDown={e => e.stopPropagation()}
+            onClick={e => {
+              e.stopPropagation()
+              onShowInfo(book)
+            }}
+          >
+            <Icon name="more" size={16} />
+          </button>
+        )}
+        {selected && (
+          <span className="book-check" aria-hidden="true">
+            <Icon name="check" size={14} />
+          </span>
+        )}
+      </BookCover>
+
+      <div className="feature-card-foot">
+        <div className="feature-card-progress-copy">
+          <div className="feature-card-status">
+            <span>{STATUS_LABEL[status]}</span>
+            {isNewBook(book) && <span className="book-new-badge">新增</span>}
+          </div>
+          <div className="feature-card-percent">{percent}%</div>
+        </div>
+        <div className="feature-card-ring" aria-hidden="true">
+          <svg viewBox="0 0 48 48">
+            <circle className="feature-card-ring-track" cx="24" cy="24" r="19" />
+            <circle
+              className="feature-card-ring-value"
+              cx="24"
+              cy="24"
+              r="19"
+              pathLength="100"
+              strokeDasharray={`${percent} ${100 - percent}`}
+              strokeOpacity={percent > 0 ? 1 : 0}
+              transform="rotate(-90 24 24)"
+            />
+          </svg>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** 列表视图的单行书籍 */
 function BookRow({
   book,
@@ -452,7 +583,7 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set())
   /** 置顶的书籍 id 列表（localStorage 持久化） */
   const [pinnedIds, setPinnedIds] = useState<string[]>(() => loadPinned())
-  /** 书架展示方式：封面网格 / 列表（localStorage 记忆） */
+  /** 书架展示方式：封面网格 / 列表 / 卡片（localStorage 记忆） */
   const [view, setView] = useState<LibraryView>(() => loadLibraryView())
   /** 当前筛选 */
   const [filter, setFilter] = useState<LibraryFilter>('all')
@@ -759,6 +890,7 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
         if (
           target === e.currentTarget ||
           target.classList.contains('shelf-grid') ||
+          target.classList.contains('shelf-feature-grid') ||
           target.classList.contains('book-list-body') ||
           target.classList.contains('shelf-empty')
         ) {
@@ -790,6 +922,16 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
             onClick={() => changeView('list')}
           >
             <Icon name="list" size={16} />
+          </button>
+          <button
+            type="button"
+            className={view === 'cards' ? 'active' : ''}
+            aria-pressed={view === 'cards'}
+            title="卡片视图"
+            aria-label="卡片视图"
+            onClick={() => changeView('cards')}
+          >
+            <Icon name="displayCard" size={16} />
           </button>
         </div>
       </div>
@@ -1074,7 +1216,7 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
             />
           ))}
         </div>
-      ) : (
+      ) : view === 'list' ? (
         <div className="book-list">
           <div className="book-list-head">
             <span>书名</span>
@@ -1104,6 +1246,27 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
               />
             ))}
           </div>
+        </div>
+      ) : (
+        <div className="shelf-feature-grid">
+          {visibleBooks.map(book => (
+            <BookFeatureCard
+              key={book.id}
+              book={book}
+              progress={progressMap[book.hash]}
+              pinned={pinnedIds.includes(book.id)}
+              selected={selectedIds.has(book.id)}
+              selectionMode={selectionMode}
+              onOpen={onOpen}
+              onLongPress={startSelection}
+              onToggleSelect={toggleSelect}
+              onContextMenu={(e, target) => {
+                e.preventDefault()
+                setMenu({ x: e.clientX, y: e.clientY, book: target })
+              }}
+              onShowInfo={showInfo}
+            />
+          ))}
         </div>
       )}
 

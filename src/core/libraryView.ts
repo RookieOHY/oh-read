@@ -1,11 +1,11 @@
 /**
  * 书架显示偏好与筛选 —— 全局轻量偏好，走 localStorage。
  *
- * 封面网格是默认视图；列表视图用于书多时快速定位。
+ * 封面网格是默认视图；列表视图用于书多时快速定位；卡片视图以封面主色展示书名和进度。
  * 筛选基于 progressMap（hash → 全书比例）派生出在读 / 已读完 / 未读。
  */
 
-export type LibraryView = 'grid' | 'list'
+export type LibraryView = 'grid' | 'list' | 'cards'
 
 export type LibraryFilter = 'all' | 'reading' | 'finished' | 'unread'
 
@@ -14,7 +14,8 @@ export type BookReadingStatus = 'unread' | 'reading' | 'finished'
 const STORAGE_KEY = 'oread.libraryView.v1'
 
 export function normalizeLibraryView(input: unknown): LibraryView {
-  return input === 'list' ? 'list' : 'grid'
+  if (input === 'list' || input === 'cards') return input
+  return 'grid'
 }
 
 export function loadLibraryView(): LibraryView {
