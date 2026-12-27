@@ -327,6 +327,16 @@ export default function App() {
       ) : (
         <div className={`workspace ${sidebarOpen ? '' : 'no-sidebar'}`}>
           <aside className="sidebar">
+            <div className="sidebar-brand">
+              <img
+                className="sidebar-brand-icon"
+                src="/logo-e-solid.svg"
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+              />
+              <span>oread</span>
+            </div>
             <nav className="sidebar-nav" aria-label="主导航">
               {NAV_ITEMS.map(item => (
                 <button

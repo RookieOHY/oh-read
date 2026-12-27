@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   defaultTypography,
   detectTypographyLanguage,
+  FONT_OPTIONS,
   FONT_SIZE_STEPS,
   gapPercent,
   loadTypography,
@@ -56,10 +57,10 @@ describe('defaultTypography', () => {
     expect(zh.paragraphSpacing).toBe(0.4)
   })
 
-  it('西文：16px / 1.45 / 不缩进 / 0.6em 段距', () => {
+  it('西文：16px / 1.4 / 不缩进 / 0.6em 段距', () => {
     const en = defaultTypography('en')
     expect(en.fontSize).toBe(16)
-    expect(en.lineHeight).toBe(1.45)
+    expect(en.lineHeight).toBe(1.4)
     expect(en.textIndent).toBe(0)
     expect(en.paragraphSpacing).toBe(0.6)
   })
@@ -81,15 +82,26 @@ describe('normalizeTypography', () => {
       paragraphSpacing: -1,
     })
     expect(t.fontSize).toBe(48)
-    expect(t.lineHeight).toBe(1)
-    expect(t.margin).toBe(0)
+    expect(t.lineHeight).toBe(1.4)
+    expect(t.margin).toBe(16)
     expect(t.textIndent).toBe(4)
     expect(t.paragraphSpacing).toBe(0)
+  })
+
+  it('行距与页边距吸附到最近的预设档位', () => {
+    expect(normalizeTypography({ language: 'zh', lineHeight: 1.72 }).lineHeight).toBe(1.8)
+    expect(normalizeTypography({ language: 'zh', margin: 40 }).margin).toBe(32)
+    expect(normalizeTypography({ language: 'zh', margin: 41 }).margin).toBe(48)
   })
 
   it('未知字体回落到默认值', () => {
     // @ts-expect-error —— 模拟 localStorage 被手改
     expect(normalizeTypography({ language: 'zh', fontFamily: 'comic' }).fontFamily).toBe('book')
+  })
+
+  it('内置霞鹜文楷是合法字体选项', () => {
+    expect(normalizeTypography({ language: 'zh', fontFamily: 'wenkai' }).fontFamily).toBe('wenkai')
+    expect(FONT_OPTIONS.some(option => option.value === 'wenkai' && option.label === '霞鹜文楷')).toBe(true)
   })
 })
 

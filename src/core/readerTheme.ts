@@ -18,6 +18,7 @@
  */
 
 import type { ReaderTypography } from './typography'
+import lxgwWenkaiCss from './lxgwWenkaiScreenCss'
 
 /** 注入到每章文档 <head> 末尾的样式（仅深色外观生效） */
 export const READER_CONTENT_CSS = `
@@ -29,12 +30,43 @@ export const READER_CONTENT_CSS = `
 }
 `
 
-/** 字体栈：系统自带、覆盖中英文，不额外打包字体文件 */
+/**
+ * 字体栈：系统自带、覆盖中英文，不额外打包字体文件。
+ * 例外是霞鹜文楷：中文系统没有自带，需随应用分发（见下方 wenkaiFontFaces）。
+ */
 const FONT_STACKS: Record<Exclude<ReaderTypography['fontFamily'], 'book'>, string> = {
   serif:
     '"Songti SC", "Source Han Serif SC", "Noto Serif CJK SC", "Times New Roman", serif',
   sans: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
   kai: '"Kaiti SC", "STKaiti", "KaiTi", "Songti SC", serif',
+  wenkai:
+    '"LXGW WenKai Screen", "LXGW WenKai", "霞鹜文楷", "Kaiti SC", serif',
+}
+
+/** 霞鹜文楷屏幕阅读版的公开资源目录（public/fonts 下，随应用离线分发） */
+const WENKAI_FONT_BASE = '/fonts/lxgw-wenkai-screen/'
+
+let wenkaiFacesCache: { base: string; css: string } | null = null
+
+/**
+ * 生成霞鹜文楷的 @font-face 声明。
+ *
+ * 字体按 unicode-range 切成 97 个 woff2 分片：浏览器只下载当前章节实际用到的
+ * 字形分片，而不是一上来就吞掉整套字体；@font-face 只在用户选中该字体时注入，
+ * 其他字体不会产生任何字体下载。
+ *
+ * 章节正文在 blob iframe 里，CSS 里的相对路径会按 blob URL 解析而失效，
+ * 因此这里把分片地址补成基于当前页面 origin 的绝对地址。
+ */
+function wenkaiFontFaces(): string {
+  const base =
+    typeof window !== 'undefined'
+      ? new URL(WENKAI_FONT_BASE, window.location.href).href
+      : WENKAI_FONT_BASE
+  if (wenkaiFacesCache?.base === base) return wenkaiFacesCache.css
+  const css = lxgwWenkaiCss.split("url('./files/").join(`url('${base}files/`)
+  wenkaiFacesCache = { base, css }
+  return css
 }
 
 /**
@@ -57,6 +89,7 @@ body, p, li, div, dd, blockquote, td, h1, h2, h3, h4, h5, h6 {
   font-family: ${FONT_STACKS[fontFamily]} !important;
 }
 `
+  const fontFaces = fontFamily === 'wenkai' ? `${wenkaiFontFaces()}\n` : ''
 
   // 滚动流没有「上下边距」这个 renderer 属性，用 body 内边距补；
   // 分页流的上下留白由 paginator 的 margin 属性负责（见 ReaderView 的 applyTypography）
@@ -82,7 +115,7 @@ body, p, li, div, dd, blockquote, td {
 `
 
   return `${READER_CONTENT_CSS}
-${fontRule}
+${fontFaces}${fontRule}
 html {
   font-size: ${fontSize}px !important;
 }

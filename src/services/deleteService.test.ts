@@ -9,6 +9,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { BookMetaLite, BookRecord } from '../core/Book'
 import type { ReadingProgress } from '../core/progress'
+import type { BookReadingStats } from '../core/readingStats'
 import { createAnnotation } from '../core/annotations'
 
 vi.mock('../core/Storage', () => ({
@@ -25,6 +26,11 @@ vi.mock('../core/progress', () => ({
   saveProgress: vi.fn(),
   clearProgress: vi.fn(),
 }))
+vi.mock('../core/readingStats', () => ({
+  loadBookStats: vi.fn(),
+  saveBookStats: vi.fn(),
+  clearBookStats: vi.fn(),
+}))
 
 import {
   getBook,
@@ -36,6 +42,7 @@ import {
   putAnnotation,
 } from '../core/Storage'
 import { loadProgress, saveProgress, clearProgress } from '../core/progress'
+import { loadBookStats, saveBookStats, clearBookStats } from '../core/readingStats'
 import { removeBook, restoreBooks } from './deleteService'
 
 const FILE_BLOB = new Blob(['完整书籍内容'])
@@ -61,6 +68,7 @@ const LITE: BookMetaLite = {
   addedAt: RECORD.addedAt,
 }
 const PROGRESS: ReadingProgress = { index: 3, fraction: 0.5, overall: 0.42, updatedAt: 999 }
+const READING_STATS: BookReadingStats = { totalSeconds: 3600, lastReadAt: 999 }
 const ANNOTATIONS = [
   createAnnotation({ hash: 'hash-1', kind: 'highlight', value: 'epubcfi(/6/2!/1:0,/1:4)', now: 1 }),
   createAnnotation({ hash: 'hash-1', kind: 'bookmark', value: 'epubcfi(/6/4)', now: 2 }),
@@ -70,6 +78,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(getBook).mockResolvedValue(RECORD)
   vi.mocked(loadProgress).mockReturnValue(PROGRESS)
+  vi.mocked(loadBookStats).mockReturnValue(READING_STATS)
   vi.mocked(listAnnotations).mockResolvedValue(ANNOTATIONS)
 })
 
@@ -104,13 +113,26 @@ describe('removeBook', () => {
     expect(pending.progress).toEqual(PROGRESS)
   })
 
+  it('删除时清理阅读时长统计，但保留快照供撤销恢复', async () => {
+    const pending = await removeBook(LITE)
+    expect(loadBookStats).toHaveBeenCalledWith('hash-1')
+    expect(clearBookStats).toHaveBeenCalledWith('hash-1')
+    expect(pending.readingStats).toEqual(READING_STATS)
+    // 快照必须在清理之前取到
+    expect(vi.mocked(loadBookStats).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(clearBookStats).mock.invocationCallOrder[0],
+    )
+  })
+
   it('记录不存在时抛错且不执行删除', async () => {
     vi.mocked(getBook).mockResolvedValue(null)
     await expect(removeBook(LITE)).rejects.toThrow('书籍不存在')
     expect(deleteBook).not.toHaveBeenCalled()
-    // 记录都不存在，也不该去读/清标注
+    // 记录都不存在，也不该去读/清标注与阅读统计
     expect(listAnnotations).not.toHaveBeenCalled()
     expect(clearAnnotations).not.toHaveBeenCalled()
+    expect(loadBookStats).not.toHaveBeenCalled()
+    expect(clearBookStats).not.toHaveBeenCalled()
   })
 
   it('删除时按 hash 整批清掉标注，但保留快照供撤销恢复', async () => {
@@ -133,6 +155,12 @@ describe('restoreBooks', () => {
     expect(saveProgress).toHaveBeenCalledWith('hash-1', PROGRESS)
   })
 
+  it('撤销时把阅读时长快照写回', async () => {
+    const pending = await removeBook(LITE)
+    await restoreBooks([pending])
+    expect(saveBookStats).toHaveBeenCalledWith('hash-1', READING_STATS)
+  })
+
   it('撤销时把标注快照逐条写回（同 id 覆盖，不产生重复）', async () => {
     const pending = await removeBook(LITE)
     await restoreBooks([pending])
@@ -141,19 +169,22 @@ describe('restoreBooks', () => {
     expect(putAnnotation).toHaveBeenNthCalledWith(2, ANNOTATIONS[1])
   })
 
-  it('老版本暂存项没有标注字段时不炸（兼容旧撤销窗口）', async () => {
+  it('老版本暂存项没有标注/阅读统计字段时不炸（兼容旧撤销窗口）', async () => {
     const pending = await removeBook(LITE)
-    await restoreBooks([{ ...pending, annotations: undefined as never }])
+    await restoreBooks([{ ...pending, annotations: undefined as never, readingStats: undefined as never }])
     expect(addBook).toHaveBeenCalledWith(RECORD)
     expect(putAnnotation).not.toHaveBeenCalled()
+    expect(saveBookStats).not.toHaveBeenCalled()
   })
 
-  it('无进度快照时不写回进度（新书撤销场景）', async () => {
+  it('无进度/统计快照时不写回（新书撤销场景）', async () => {
     vi.mocked(loadProgress).mockReturnValue(null)
+    vi.mocked(loadBookStats).mockReturnValue(null)
     const pending = await removeBook(LITE)
     await restoreBooks([pending])
     expect(addBook).toHaveBeenCalledWith(RECORD)
     expect(saveProgress).not.toHaveBeenCalled()
+    expect(saveBookStats).not.toHaveBeenCalled()
   })
 
   it('批量撤销：多本书逐条恢复', async () => {

@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>oread · 界面图标摆放草图</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0e;
+    --panel: #151517;
+    --panel-2: #1b1b1e;
+    --panel-3: #222226;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.14);
+    --text: #f4f4f6;
+    --text-2: #a4a4ad;
+    --text-3: #6f6f78;
+    --accent: #0a84ff;
+    --accent-soft: rgba(10, 132, 255, 0.16);
+    --purple: #7a2fa8;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(920px 520px at 88% -12%, rgba(122, 47, 168, 0.19), transparent 64%),
+      radial-gradient(720px 440px at 4% 0%, rgba(10, 132, 255, 0.08), transparent 60%),
+      var(--page);
+    color: var(--text);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  .app-mark { display: block; flex: 0 0 auto; }
+
+  .page-head {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 50px 28px 18px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  .kicker {
+    margin: 0 0 10px;
+    color: #c79bea;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+  }
+  .page-head h1 {
+    margin: 0;
+    font-size: 34px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+  .lead {
+    margin: 12px 0 0;
+    max-width: 700px;
+    color: var(--text-2);
+    line-height: 1.65;
+  }
+  .controls {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+  }
+  .controls button {
+    height: 30px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-2);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+  .controls button:hover { color: var(--text); }
+  .controls button.active {
+    background: var(--panel-3);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  }
+
+  .wrap { max-width: 1400px; margin: 0 auto; padding: 12px 28px 72px; }
+
+  .note-strip {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 22px;
+    padding: 14px 16px;
+    border: 1px solid rgba(199, 155, 234, 0.22);
+    border-radius: 12px;
+    background: rgba(122, 47, 168, 0.1);
+    color: var(--text-2);
+    font-size: 12.5px;
+    line-height: 1.65;
+  }
+  .note-strip strong { color: var(--text); font-weight: 600; }
+  .note-mark {
+    flex-shrink: 0;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    display: grid; place-items: center;
+    background: rgba(122, 47, 168, 0.48);
+    color: #f0ddff;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px;
+  }
+  @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    padding: 18px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: linear-gradient(160deg, rgba(255,255,255,.032), rgba(255,255,255,.01));
+  }
+  .card.recommended { border-color: rgba(10, 132, 255, 0.42); }
+  .card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .card-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .badge-letter {
+    width: 24px; height: 24px;
+    border-radius: 7px;
+    display: grid; place-items: center;
+    background: var(--panel-3);
+    border: 1px solid var(--line-strong);
+    color: var(--text-2);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .card.recommended .badge-letter {
+    background: var(--accent-soft);
+    color: #9cc2ff;
+    border-color: rgba(10, 132, 255, 0.36);
+  }
+  .card h2 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
+  .tag {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--panel-3);
+    color: var(--text-2);
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  .tag.blue { background: var(--accent-soft); color: #9cc2ff; }
+  .card-desc { margin: 6px 0 0; color: var(--text-2); font-size: 12px; line-height: 1.55; }
+  .card-desc b { color: var(--text); font-weight: 600; }
+
+  /* ---------- 窗口 mock ---------- */
+  .mock {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,.1);
+    background: #1c1c1e;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.32);
+    user-select: none;
+  }
+  .mock-titlebar {
+    position: relative;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 12px 0 14px;
+    background: rgba(246, 246, 248, 0.075);
+    border-bottom: 1px solid rgba(255,255,255,.08);
+  }
+  .lights { display: flex; align-items: center; gap: 6px; }
+  .lights i { width: 9px; height: 9px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1) { background: #ff5f57; }
+  .lights i:nth-child(2) { background: #febc2e; }
+  .lights i:nth-child(3) { background: #28c840; }
+  .tb-left { display: flex; align-items: center; gap: 8px; margin-left: 10px; min-width: 0; }
+  .tb-right { margin-left: auto; display: flex; align-items: center; }
+  .tb-btn {
+    width: 24px; height: 24px;
+    border-radius: 6px;
+    display: grid; place-items: center;
+    color: rgba(255,255,255,.72);
+  }
+  .tb-btn.active { background: rgba(255,255,255,.12); }
+  .tb-btn svg { width: 14px; height: 14px; display: block; }
+  .tb-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  .tb-brand .app-mark { width: 17px; height: 17px; }
+  .tb-center {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    pointer-events: none;
+  }
+  .tb-center .tb-brand { color: rgba(255,255,255,.86); }
+  .tb-center .app-mark { width: 16px; height: 16px; }
+
+  .mock-body { display: flex; min-height: 0; }
+  .mock-sidebar {
+    width: 124px;
+    flex-shrink: 0;
+    padding: 10px 8px;
+    background: rgba(246, 246, 248, 0.055);
+    border-right: 1px solid rgba(255,255,255,.07);
+    overflow: hidden;
+    transition: width 180ms ease, padding 180ms ease, opacity 140ms ease, border-color 180ms ease;
+  }
+  .sidebar-collapsed .mock-sidebar {
+    width: 0;
+    padding-left: 0;
+    padding-right: 0;
+    opacity: 0;
+    border-right-color: transparent;
+  }
+  .side-brand {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 8px 10px;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 650;
+    letter-spacing: 0.01em;
+  }
+  .side-brand .app-mark { width: 19px; height: 19px; }
+  .side-nav { display: flex; flex-direction: column; gap: 2px; }
+  .side-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 6px;
+    color: rgba(255,255,255,.75);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .side-item.active { background: rgba(255,255,255,.11); color: #fff; }
+  .side-item.active svg { color: #4da3ff; opacity: 1; }
+  .side-item svg { width: 13px; height: 13px; flex-shrink: 0; opacity: .72; }
+  .side-gap { flex: 1; }
+  .side-bottom { margin-top: 78px; }
+
+  .mock-content {
+    flex: 1;
+    min-width: 0;
+    padding: 13px 14px 16px;
+    background: #171719;
+  }
+  .mock-shelf-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .mock-shelf-title { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .mock-shelf-title .app-mark { width: 21px; height: 21px; }
+  .mock-shelf-title h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .mock-count { color: var(--text-3); font-size: 10px; white-space: nowrap; }
+  .tiny-toggle {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 6px;
+    background: rgba(255,255,255,.07);
+    color: var(--text-3);
+  }
+  .tiny-toggle span {
+    width: 22px; height: 19px;
+    border-radius: 4px;
+    display: grid; place-items: center;
+    font-size: 9px;
+  }
+  .tiny-toggle .on { background: rgba(255,255,255,.16); color: #fff; }
+  .tiny-toggle svg { width: 11px; height: 11px; }
+
+  .mock-bento {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    gap: 8px;
+    margin-bottom: 11px;
+  }
+  .mock-continue {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 76px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,.07);
+    background:
+      radial-gradient(180px 100px at 88% 8%, rgba(10,132,255,.17), transparent 70%),
+      linear-gradient(145deg, rgba(255,255,255,.075), rgba(255,255,255,.035));
+  }
+  .mock-cover {
+    width: 32px;
+    aspect-ratio: 2 / 3;
+    border-radius: 4px;
+    flex-shrink: 0;
+    box-shadow: 0 4px 10px rgba(0,0,0,.32);
+    background: linear-gradient(145deg, #2b5e8f, #172c4a);
+  }
+  .mock-continue-info { min-width: 0; flex: 1; }
+  .mock-eyebrow { color: #4da3ff; font-size: 8px; font-weight: 600; }
+  .mock-book-title {
+    margin-top: 2px;
+    font-size: 12px;
+    font-weight: 650;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mock-meta { margin-top: 1px; color: var(--text-3); font-size: 8px; white-space: nowrap; }
+  .mock-track {
+    margin-top: 6px;
+    height: 3px;
+    width: 86%;
+    border-radius: 99px;
+    background: rgba(255,255,255,.12);
+    overflow: hidden;
+  }
+  .mock-track i { display: block; width: 42%; height: 100%; background: #0a84ff; }
+  .mock-btn {
+    margin-top: 6px;
+    display: inline-block;
+    padding: 3px 7px;
+    border-radius: 4px;
+    background: #0a84ff;
+    color: #fff;
+    font-size: 8px;
+    font-weight: 600;
+  }
+  .mock-stats { display: grid; grid-template-rows: repeat(2, 1fr); gap: 8px; }
+  .mock-stat {
+    padding: 7px 9px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,.07);
+    background: rgba(255,255,255,.04);
+    min-width: 0;
+  }
+  .mock-stat-label { color: var(--text-3); font-size: 8px; }
+  .mock-stat-value { margin-top: 2px; font-size: 12px; font-weight: 650; white-space: nowrap; }
+  .mock-bars { display: flex; align-items: flex-end; gap: 3px; height: 9px; margin-top: 4px; }
+  .mock-bars i { flex: 1; border-radius: 2px; background: rgba(255,255,255,.15); }
+  .mock-bars i.on { background: #0a84ff; }
+
+  .mock-chips { display: flex; gap: 5px; margin: 0 0 9px; }
+  .mock-chip {
+    padding: 2px 8px;
+    border-radius: 99px;
+    color: var(--text-3);
+    font-size: 8.5px;
+  }
+  .mock-chip.on { background: rgba(255,255,255,.1); color: var(--text); }
+
+  .mock-section-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 7px;
+  }
+  .mock-section-row b { font-size: 10px; }
+  .mock-section-row span { color: var(--text-3); font-size: 8px; }
+  .mock-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .mock-book { min-width: 0; }
+  .mock-book .cover {
+    position: relative;
+    aspect-ratio: 2 / 3;
+    border-radius: 4px;
+    box-shadow: 0 3px 8px rgba(0,0,0,.26);
+    overflow: hidden;
+  }
+  .mock-book .cover::after {
+    content: "";
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: 2px;
+    background: linear-gradient(90deg, rgba(255,255,255,.9) var(--p, 40%), rgba(0,0,0,.35) 0);
+  }
+  .mock-book .name {
+    margin-top: 4px;
+    font-size: 8px;
+    color: rgba(255,255,255,.8);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mock-book .pct { font-size: 7px; color: var(--text-3); }
+  .c1 { background: linear-gradient(145deg, #2c5f95, #172f4b); }
+  .c2 { background: linear-gradient(145deg, #733160, #3b1732); }
+  .c3 { background: linear-gradient(145deg, #b68b2b, #6b4b12); }
+  .c4 { background: linear-gradient(145deg, #3a6b7f, #173642); }
+  .c5 { background: linear-gradient(145deg, #8a3c38, #471b1b); }
+
+  /* 选项标注：小圆点 + 淡蓝虚线圈 */
+  .spot {
+    position: relative;
+  }
+  .spot::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: 6px;
+    border: 1.5px dashed rgba(91, 166, 255, 0.85);
+    pointer-events: none;
+  }
+  .option-context {
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--text-3);
+    font-size: 11px;
+  }
+  .option-context b { color: var(--text-2); font-weight: 500; }
+
+  .collapsed-note { display: none; }
+  .sidebar-collapsed .collapsed-note { display: inline; }
+  .sidebar-collapsed .expanded-note { display: none; }
+  .sidebar-collapsed .card[data-opt="A"] .mock { opacity: .48; }
+
+  .foot {
+    margin-top: 22px;
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 18px;
+  }
+  @media (max-width: 900px) { .foot { grid-template-columns: 1fr; } }
+  .foot-card {
+    padding: 18px 20px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--panel);
+  }
+  .foot-card h3 { margin: 0 0 8px; font-size: 14px; font-weight: 650; }
+  .foot-card p, .foot-card li { color: var(--text-2); font-size: 12.5px; line-height: 1.7; }
+  .foot-card p { margin: 0; }
+  .foot-card ul { margin: 0; padding-left: 18px; }
+  .foot-card code {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(255,255,255,.07);
+    color: #c9d6ea;
+    font-size: 11px;
+  }
+</style>
+</head>
+<body>
+
+<!-- App 图标 symbol（和 public/logo-e-solid.svg 同一份图形） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <clipPath id="oread-squircle">
+      <rect width="1024" height="1024" rx="224" ry="224" />
+    </clipPath>
+    <symbol id="oread-app-icon" viewBox="0 0 1024 1024">
+      <g transform="translate(100 100) scale(0.8046875)">
+        <g clip-path="url(#oread-squircle)">
+          <rect width="1024" height="1024" fill="#7A2FA8" />
+          <g transform="translate(512 512) scale(1.13) translate(-511 -405)"
+             fill="none" stroke="#FFFFFF" stroke-width="44"
+             stroke-linecap="round" stroke-linejoin="round">
+            <path d="M542 266 Q 400 292 272 308 L 176 450 Q 342 500 506 488 Z" />
+            <path d="M542 266 Q 700 296 846 352 L 804 524 Q 652 552 506 488 Z" />
+          </g>
+        </g>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<header class="page-head">
+  <div>
+    <p class="kicker">OREAD · APP ICON PLACEMENT</p>
+    <h1>App 图标放在界面哪儿？</h1>
+    <p class="lead">
+      不改图标本身，只比较它出现在书架主界面里的位置。右上角可以切换「侧栏展开 / 收起」，看看默认收起时每个位置还看不看得见。
+      虚线框标出图标所在位置，每张卡下面写了优缺点。
+    </p>
+  </div>
+  <div class="controls" role="group" aria-label="侧栏状态">
+    <button type="button" class="active" data-state="expanded">侧栏展开</button>
+    <button type="button" data-state="collapsed">侧栏收起</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="note-strip">
+    <span class="note-mark">i</span>
+    <div>
+      <strong>我的建议是 A：侧边栏顶部（图标 + oread 字标）。</strong>
+      最像原生 macOS 侧栏，也只在「应用级导航」的位置出现，不会和页面标题或窗口标题抢位置；
+      缺点是侧栏默认收起时看不到。如果你希望一打开书架就看见品牌，可以选 <b>C</b>（始终可见，但占标题栏）。
+      阅读视图没有标题栏，C / D 在阅读时会自动消失，A 随侧栏一起隐藏。
+    </div>
+  </div>
+
+  <section class="grid" id="grid"></section>
+
+  <section class="foot">
+    <div class="foot-card">
+      <h3>为什么不建议满界面乱放</h3>
+      <ul>
+        <li><b>一个应用只留一个常驻身份位。</b>图标在界面里更多是「这是哪个 App」的锚点，不是装饰；同时出现在标题栏、侧栏、页面标题会显得重复。</li>
+        <li><b>侧栏顶部（A）是最稳的。</b>它和导航同一列，展开时品牌 + 导航是一个整体；收起后让位给内容，干净。</li>
+        <li><b>书架标题旁（B）容易被误认成「书架」这个页面的图标。</b>切到「正在阅读 / 书单」时图标消失或跟着换，身份感比较弱。</li>
+        <li><b>标题栏（C / D）始终可见，但要克制。</b>C 放在侧栏开关旁像工具栏品牌；D 居中则占掉 macOS 窗口标题的位置。阅读视图本来就不渲染这条标题栏。</li>
+      </ul>
+    </div>
+    <div class="foot-card">
+      <h3>落地方式（如果选 A）</h3>
+      <p>
+        在 <code>src/App.tsx</code> 的侧边栏最上方加一行品牌区（20px 图标 + <code>oread</code> 字标），
+        下方再接 <code>sidebar-nav</code>；侧栏收起时随 <code>.sidebar</code> 宽度归零自然隐藏。
+        图标可以直接复用现有的 <code>public/logo-e-solid.svg</code>（<code>&lt;img&gt;</code> 引入），不需要重新导出。
+        在空状态 / 关于页 / 设置页可以另外放大展示同一枚图标，但那是第二层级，不影响主界面的单一身份位。
+      </p>
+    </div>
+  </section>
+</main>
+
+<script>
+  const ICON = (cls) => `<svg class="app-mark ${cls || ''}" viewBox="0 0 1024 1024" aria-hidden="true"><use href="#oread-app-icon"/></svg>`
+  const NAV = [
+    ['books', '书架', true],
+    ['reading', '正在阅读', false],
+    ['lists', '书单', false],
+  ]
+  const NAV_ICON = {
+    books: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M8 7h8M8 11h6"/></svg>',
+    reading: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/></svg>',
+    lists: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
+    settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>',
+  }
+  const SIDEBAR_TOGGLE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 5v14"/></svg>'
+  const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>'
+  const GRID_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>'
+  const LIST_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>'
+
+  function mockWindow(opt) {
+    // 各方案在界面里放的图标
+    const sideBrand = opt === 'A'
+      ? `<div class="side-brand spot">${ICON()}oread</div>`
+      : ''
+    const titleBrandLeft = opt === 'C'
+      ? `<span class="tb-brand spot">${ICON()}oread</span>`
+      : ''
+    const titleBrandCenter = opt === 'D'
+      ? `<span class="tb-center"><span class="tb-brand spot">${ICON()}oread</span></span>`
+      : ''
+    const shelfIcon = opt === 'B'
+      ? `<span class="spot" style="display:inline-flex">${ICON()}</span>`
+      : ''
+
+    return `
+      <div class="mock">
+        <div class="mock-titlebar">
+          <div class="lights"><i></i><i></i><i></i></div>
+          <div class="tb-left">
+            <span class="tb-btn active">${SIDEBAR_TOGGLE}</span>
+            ${titleBrandLeft}
+          </div>
+          ${titleBrandCenter}
+          <div class="tb-right">
+            <span class="tb-btn">${PLUS}</span>
+          </div>
+        </div>
+        <div class="mock-body">
+          <aside class="mock-sidebar">
+            ${sideBrand}
+            <div class="side-nav">
+              ${NAV.map(([key, label, on]) => `<div class="side-item${on ? ' active' : ''}">${NAV_ICON[key]}${label}</div>`).join('')}
+            </div>
+            <div class="side-bottom">
+              <div class="side-item">${NAV_ICON.settings}设置</div>
+            </div>
+          </aside>
+          <div class="mock-content">
+            <div class="mock-shelf-head">
+              <div class="mock-shelf-title">
+                ${shelfIcon}
+                <h3>书架</h3>
+                <span class="mock-count">12 本书</span>
+              </div>
+              <div class="tiny-toggle">
+                <span class="on">${GRID_ICON}</span>
+                <span>${LIST_ICON}</span>
+              </div>
+            </div>
+
+            <div class="mock-bento">
+              <div class="mock-continue">
+                <div class="mock-cover"></div>
+                <div class="mock-continue-info">
+                  <div class="mock-eyebrow">继续阅读</div>
+                  <div class="mock-book-title">追风筝的人</div>
+                  <div class="mock-meta">卡勒德·胡赛尼 · 已读 42%</div>
+                  <div class="mock-track"><i></i></div>
+                  <span class="mock-btn">继续阅读</span>
+                </div>
+              </div>
+              <div class="mock-stats">
+                <div class="mock-stat">
+                  <div class="mock-stat-label">本周阅读</div>
+                  <div class="mock-stat-value">3 小时 20 分</div>
+                  <div class="mock-bars">
+                    <i style="height:34%"></i><i style="height:64%"></i><i style="height:22%"></i>
+                    <i style="height:82%"></i><i style="height:48%"></i><i class="on" style="height:100%"></i>
+                    <i style="height:18%"></i>
+                  </div>
+                </div>
+                <div class="mock-stat">
+                  <div class="mock-stat-label">累计阅读</div>
+                  <div class="mock-stat-value">62 小时 15 分</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="mock-chips">
+              <span class="mock-chip on">全部 12</span>
+              <span class="mock-chip">在读 5</span>
+              <span class="mock-chip">已完成 3</span>
+              <span class="mock-chip">未读 4</span>
+            </div>
+            <div class="mock-section-row">
+              <b>全部书籍</b>
+              <span>封面视图 · 12 本</span>
+            </div>
+            <div class="mock-grid">
+              ${[
+                ['追风筝的人', '42%', 'c1'],
+                ['百年孤独', '18%', 'c2'],
+                ['小王子', '100%', 'c3'],
+                ['人类简史', '7%', 'c4'],
+                ['活着', '93%', 'c5'],
+              ].map(([name, pct, cls]) => `
+                <div class="mock-book">
+                  <div class="cover ${cls}" style="--p:${pct}"></div>
+                  <div class="name">${name}</div>
+                  <div class="pct">${pct}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      </div>
+    `
+  }
+
+  const OPTIONS = [
+    {
+      id: 'A',
+      name: '侧边栏顶部 · 图标 + oread',
+      tag: '推荐',
+      recommended: true,
+      desc: '<b>最像原生 macOS 侧栏</b>：应用身份和导航在同一列，展开时自然，收起后随侧栏一起隐藏，主界面干净。深色底上紫色图标很稳。',
+      context: '<b>侧栏收起时：</b>图标隐藏（侧栏整体收进左上角开关）；如果只接受「第一次打开就必须看到」，改看 B / C。',
+    },
+    {
+      id: 'B',
+      name: '书架页标题左侧',
+      tag: '始终可见',
+      desc: '放在「书架」标题旁，侧栏收起也能看到，离内容最近。但容易被读成「书架页面的图标」，切到其他页时品牌感消失。',
+      context: '<b>侧栏收起时：</b>仍可见；切到「正在阅读 / 书单」页后不出现。',
+    },
+    {
+      id: 'C',
+      name: '标题栏左侧 · 工具栏品牌',
+      tag: '始终可见',
+      desc: '放在侧栏开关右边，和「添加」按钮同一行。类似一些工具的轻品牌位，不抢居中标题；但会让标题栏左侧稍显拥挤，阅读视图里会自动消失。',
+      context: '<b>侧栏收起时：</b>仍可见；阅读视图不渲染 App 标题栏，图标随之隐藏。',
+    },
+    {
+      id: 'D',
+      name: '标题栏居中 · 窗口标题位',
+      tag: 'macOS 经典',
+      desc: '图标 + oread 居中，像原生窗口标题。居中对称、存在感强；但占用了 macOS 窗口标题的位置，侧栏开关又多的情况下略重。',
+      context: '<b>侧栏收起时：</b>仍可见；阅读视图里由阅读器自己的顶栏接管。',
+    },
+  ]
+
+  const grid = document.getElementById('grid')
+  grid.innerHTML = OPTIONS.map(opt => `
+    <article class="card${opt.recommended ? ' recommended' : ''}" data-opt="${opt.id}">
+      <div class="card-head">
+        <div>
+          <div class="card-title-row">
+            <span class="badge-letter">${opt.id}</span>
+            <h2>${opt.name}</h2>
+            <span class="tag${opt.recommended ? ' blue' : ''}">${opt.tag}</span>
+          </div>
+          <p class="card-desc">${opt.desc}</p>
+        </div>
+      </div>
+      ${mockWindow(opt.id)}
+      <div class="option-context">${opt.context}</div>
+    </article>
+  `).join('')
+
+  document.querySelectorAll('.controls button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.controls button').forEach(b => b.classList.toggle('active', b === btn))
+      document.body.classList.toggle('sidebar-collapsed', btn.dataset.state === 'collapsed')
+    })
+  })
+</script>
+</body>
+</html>

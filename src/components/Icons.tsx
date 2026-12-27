@@ -27,6 +27,11 @@ export type IconName =
   | 'check'
   /** 卡片右上角「更多」（书籍信息） */
   | 'more'
+  /** 书架视图切换：封面网格 / 列表 */
+  | 'grid'
+  | 'list'
+  /** 书架统计：本周阅读（时钟） */
+  | 'clock'
   /** 阅读抽屉：AI 大纲 */
   | 'ai'
   /** 目录快速定位：回到顶部 / 去底部 / 回到当前 */
@@ -142,6 +147,24 @@ const iconPaths: Record<IconName, ReactNode> = {
       <circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" />
       <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
       <circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /** 封面网格：四宫格 */
+  grid: (
+    <>
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.6" />
+      <rect x="13.5" y="3.5" width="7" height="7" rx="1.6" />
+      <rect x="3.5" y="13.5" width="7" height="7" rx="1.6" />
+      <rect x="13.5" y="13.5" width="7" height="7" rx="1.6" />
+    </>
+  ),
+  /** 列表视图：三行横线 */
+  list: <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />,
+  /** 时钟：本周阅读统计 */
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 1.8" />
     </>
   ),
   /** AI：Lucide `sparkles`（选区工具栏与「AI 大纲」共用） */

@@ -17,8 +17,8 @@
 /** 排版语言档位（只分中/西两类，足够覆盖当前需求） */
 export type TypographyLanguage = 'zh' | 'en'
 
-/** 正文正文字体选择 */
-export type TypographyFont = 'book' | 'serif' | 'sans' | 'kai'
+/** 正文正文字体选择（wenkai = 内置霞鹜文楷屏幕阅读版） */
+export type TypographyFont = 'book' | 'serif' | 'sans' | 'kai' | 'wenkai'
 
 export interface ReaderTypography {
   /** true = 出版社 CSS 说了算（字号/行距/缩进/边距都不注入） */
@@ -42,8 +42,21 @@ export interface ReaderTypography {
 /** 字号档位：对齐微信读书的「档位」心智，但整体下移适配桌面 */
 export const FONT_SIZE_STEPS = [14, 16, 18, 20, 22, 26, 30] as const
 
-export const LINE_HEIGHT_RANGE = { min: 1.2, max: 2.2, step: 0.05 } as const
-export const MARGIN_RANGE = { min: 16, max: 72, step: 4 } as const
+/** 行距档位：离散预设，不用连续滑块（对齐微信读书的「紧凑 / 标准 / 宽松」心智） */
+export const LINE_HEIGHT_STEPS = [
+  { value: 1.4, label: '紧凑' },
+  { value: 1.6, label: '标准' },
+  { value: 1.8, label: '宽松' },
+  { value: 2.1, label: '特宽' },
+] as const
+
+/** 页边距档位（px）：同样是离散预设 */
+export const MARGIN_STEPS = [
+  { value: 16, label: '窄' },
+  { value: 32, label: '适中' },
+  { value: 48, label: '宽' },
+  { value: 64, label: '宽大' },
+] as const
 
 /** 字体选项（label 用于面板按钮） */
 export const FONT_OPTIONS: { value: TypographyFont; label: string }[] = [
@@ -51,6 +64,7 @@ export const FONT_OPTIONS: { value: TypographyFont; label: string }[] = [
   { value: 'serif', label: '宋体' },
   { value: 'sans', label: '黑体' },
   { value: 'kai', label: '楷体' },
+  { value: 'wenkai', label: '霞鹜文楷' },
 ]
 
 const STORAGE_KEY = 'oread.typography.v1'
@@ -72,7 +86,7 @@ export function defaultTypography(language: TypographyLanguage): ReaderTypograph
   return {
     followBook: true,
     fontSize: 16,
-    lineHeight: 1.45,
+    lineHeight: 1.4,
     margin: 32,
     fontFamily: 'book',
     textIndent: 0,
@@ -82,6 +96,15 @@ export function defaultTypography(language: TypographyLanguage): ReaderTypograph
 }
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
+
+/** 吸附到最接近的档位，保证界面上永远有一个选项处于选中态 */
+function snapToStep(value: number, steps: readonly { value: number }[]): number {
+  let best = steps[0].value
+  for (const step of steps) {
+    if (Math.abs(step.value - value) < Math.abs(best - value)) best = step.value
+  }
+  return best
+}
 
 const isFiniteNumber = (n: unknown): n is number =>
   typeof n === 'number' && Number.isFinite(n)
@@ -94,6 +117,7 @@ export function normalizeTypography(input: Partial<ReaderTypography>): ReaderTyp
     input.fontFamily === 'serif' ||
     input.fontFamily === 'sans' ||
     input.fontFamily === 'kai' ||
+    input.fontFamily === 'wenkai' ||
     input.fontFamily === 'book'
       ? input.fontFamily
       : base.fontFamily
@@ -104,10 +128,10 @@ export function normalizeTypography(input: Partial<ReaderTypography>): ReaderTyp
       ? Math.round(clamp(input.fontSize, 10, 48))
       : base.fontSize,
     lineHeight: isFiniteNumber(input.lineHeight)
-      ? Math.round(clamp(input.lineHeight, 1, 3) * 100) / 100
+      ? snapToStep(clamp(input.lineHeight, 1, 3), LINE_HEIGHT_STEPS)
       : base.lineHeight,
     margin: isFiniteNumber(input.margin)
-      ? Math.round(clamp(input.margin, 0, 144))
+      ? snapToStep(Math.round(clamp(input.margin, 0, 144)), MARGIN_STEPS)
       : base.margin,
     fontFamily,
     textIndent: isFiniteNumber(input.textIndent)

@@ -16,14 +16,13 @@ import {
 import {
   FONT_OPTIONS,
   FONT_SIZE_STEPS,
-  LINE_HEIGHT_RANGE,
-  MARGIN_RANGE,
-  stepFontSize,
+  LINE_HEIGHT_STEPS,
+  MARGIN_STEPS,
   type ReaderTypography,
 } from '../../core/typography'
 
 /** 胶囊里可展开的设置组（跟随书籍是直接开关，不在此列） */
-export type TypeSection = 'fontSize' | 'lineHeight' | 'margin' | 'layout' | 'fontFamily'
+export type TypeSection = 'fontSize' | 'spacing' | 'layout' | 'fontFamily'
 
 /** 无操作多久后淡出（毫秒） */
 const IDLE_MS = 3000
@@ -92,12 +91,6 @@ export default function TypographyDock({
   onSectionChange,
   dockRef,
 }: Props) {
-  const fontSizeIndex = FONT_SIZE_STEPS.indexOf(value.fontSize as (typeof FONT_SIZE_STEPS)[number])
-  const atMin = fontSizeIndex === 0 || (fontSizeIndex < 0 && value.fontSize <= FONT_SIZE_STEPS[0])
-  const atMax =
-    fontSizeIndex === FONT_SIZE_STEPS.length - 1 ||
-    (fontSizeIndex < 0 && value.fontSize >= FONT_SIZE_STEPS[FONT_SIZE_STEPS.length - 1])
-
   /** 跟随书籍时，弹出层里的改动会切到自定义排版，给一行轻提示 */
   const hint = value.followBook ? (
     <p className="type-pop-hint">调整后改用自定义排版</p>
@@ -176,78 +169,68 @@ export default function TypographyDock({
       >
         <div className="type-pop-head">
           <span className="type-label">字号</span>
-        </div>
-        <div className="type-stepper">
-          <button
-            type="button"
-            aria-label="减小字号"
-            disabled={atMin}
-            onClick={() => onChange({ fontSize: stepFontSize(value.fontSize, -1) })}
-          >
-            A−
-          </button>
           <span className="type-value" aria-live="polite">
             {value.fontSize}
           </span>
-          <button
-            type="button"
-            aria-label="增大字号"
-            disabled={atMax}
-            onClick={() => onChange({ fontSize: stepFontSize(value.fontSize, 1) })}
-          >
-            A+
-          </button>
+        </div>
+        <div className="type-sizes" role="group" aria-label="字号档位">
+          {FONT_SIZE_STEPS.map(size => (
+            <button
+              key={size}
+              type="button"
+              className={`type-size ${value.fontSize === size ? 'active' : ''}`}
+              aria-pressed={value.fontSize === size}
+              aria-label={`字号 ${size}px`}
+              onClick={() => onChange({ fontSize: size })}
+            >
+              {size}
+            </button>
+          ))}
         </div>
         {hint}
       </DockSection>
 
       <DockSection
-        id="lineHeight"
-        label="行距"
+        id="spacing"
+        label="间距"
         icon="lineSpacing"
         section={section}
         onSectionChange={changeSection}
       >
         <div className="type-pop-head">
-          <label className="type-label" htmlFor="dock-line-height">
-            行距
-          </label>
-          <span className="type-value">{value.lineHeight.toFixed(2)}</span>
+          <span className="type-label">行距</span>
         </div>
-        <input
-          id="dock-line-height"
-          type="range"
-          min={LINE_HEIGHT_RANGE.min}
-          max={LINE_HEIGHT_RANGE.max}
-          step={LINE_HEIGHT_RANGE.step}
-          value={value.lineHeight}
-          onChange={e => onChange({ lineHeight: Number(e.target.value) })}
-        />
-        {hint}
-      </DockSection>
-
-      <DockSection
-        id="margin"
-        label="页边距"
-        icon="margins"
-        section={section}
-        onSectionChange={changeSection}
-      >
+        <div className="type-sizes" role="group" aria-label="行距">
+          {LINE_HEIGHT_STEPS.map(option => (
+            <button
+              key={option.value}
+              type="button"
+              className={`type-size ${value.lineHeight === option.value ? 'active' : ''}`}
+              aria-pressed={value.lineHeight === option.value}
+              aria-label={`行距 ${option.label} ${option.value}`}
+              onClick={() => onChange({ lineHeight: option.value })}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
         <div className="type-pop-head">
-          <label className="type-label" htmlFor="dock-margin">
-            页边距
-          </label>
-          <span className="type-value">{value.margin}</span>
+          <span className="type-label">页边距</span>
         </div>
-        <input
-          id="dock-margin"
-          type="range"
-          min={MARGIN_RANGE.min}
-          max={MARGIN_RANGE.max}
-          step={MARGIN_RANGE.step}
-          value={value.margin}
-          onChange={e => onChange({ margin: Number(e.target.value) })}
-        />
+        <div className="type-sizes" role="group" aria-label="页边距">
+          {MARGIN_STEPS.map(option => (
+            <button
+              key={option.value}
+              type="button"
+              className={`type-size ${value.margin === option.value ? 'active' : ''}`}
+              aria-pressed={value.margin === option.value}
+              aria-label={`页边距 ${option.label} ${option.value}px`}
+              onClick={() => onChange({ margin: option.value })}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
         {hint}
       </DockSection>
 

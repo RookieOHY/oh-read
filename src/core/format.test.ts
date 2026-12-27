@@ -3,7 +3,13 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { formatBytes, formatDate, formatPercent, bookFormatLabel } from './format'
+import {
+  formatBytes,
+  formatDate,
+  formatPercent,
+  formatReadingTime,
+  bookFormatLabel,
+} from './format'
 
 describe('formatBytes', () => {
   it('小于 1KB 用 B', () => {
@@ -46,6 +52,38 @@ describe('formatPercent', () => {
     expect(formatPercent(0)).toBe('0%')
     expect(formatPercent(0.083)).toBe('8%')
     expect(formatPercent(1)).toBe('100%')
+  })
+})
+
+describe('formatReadingTime', () => {
+  it('未读 / 非法值显示「未读」', () => {
+    expect(formatReadingTime(undefined)).toBe('未读')
+    expect(formatReadingTime(0)).toBe('未读')
+    expect(formatReadingTime(-5)).toBe('未读')
+    expect(formatReadingTime(NaN)).toBe('未读')
+  })
+
+  it('不足一分钟', () => {
+    expect(formatReadingTime(1)).toBe('不足 1 分钟')
+    expect(formatReadingTime(59)).toBe('不足 1 分钟')
+  })
+
+  it('分钟级', () => {
+    expect(formatReadingTime(60)).toBe('1 分钟')
+    expect(formatReadingTime(3599)).toBe('59 分钟')
+  })
+
+  it('小时级：整小时省略分钟，否则带分钟', () => {
+    expect(formatReadingTime(3600)).toBe('1 小时')
+    expect(formatReadingTime(3660)).toBe('1 小时 1 分钟')
+    expect(formatReadingTime(3 * 3600 + 20 * 60)).toBe('3 小时 20 分钟')
+    expect(formatReadingTime(23 * 3600 + 59 * 60)).toBe('23 小时 59 分钟')
+  })
+
+  it('天级：整 24 小时省略小时', () => {
+    expect(formatReadingTime(24 * 3600)).toBe('1 天')
+    expect(formatReadingTime(24 * 3600 + 3600)).toBe('1 天 1 小时')
+    expect(formatReadingTime(3 * 24 * 3600 + 5 * 3600)).toBe('3 天 5 小时')
   })
 })
 

@@ -1,5 +1,12 @@
 /**
- * 书架组件：网格展示书籍封面、书名、阅读进度（不展示作者）
+ * 书架组件
+ *
+ * 布局：
+ *   - 顶部标题 + 视图切换（封面网格 / 列表）
+ *   - 阅读概览：继续阅读主卡片 + 本周阅读 / 累计阅读统计（A 方案主结构）
+ *   - 筛选胶囊：全部 / 在读 / 已完成 / 未读
+ *   - 全部书籍：封面网格（B 方案 2:3 封面 + 封面底部进度线）
+ *     或可切换的列表视图（C 方案：一行一本）
  *
  * 交互：
  * - 左键点击 / Enter / 空格 → 打开书籍（切换到阅读视图）
@@ -9,7 +16,7 @@
  * - hover 卡片右上角「⋯」→ 书籍信息面板（格式/大小/导入时间/进度等）
  * - 右键卡片 → 上下文菜单（书籍信息 / 选择 / 从书架移除）——符合 macOS 习惯
  * - Esc / 点击空白处 / 「取消」→ 退出选择模式
- * - 文本区固定两行：书名（单行省略）+ 进度百分比（阅读视图返回时刷新）
+ * - 卡片文本区固定两行：书名（单行省略）+ 进度百分比（阅读视图返回时刷新）
  *
  * 数据类型：BookMetaLite（不含文件本体的轻量投影），
  * 完整记录由 App 在打开书籍时按 id 单独获取。
@@ -19,9 +26,27 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import type { BookMetaLite, BookRecord } from '../../core/Book'
 import { getBook } from '../../core/Storage'
 import { loadAllProgress } from '../../core/progress'
+import { formatPercent, formatReadingTime } from '../../core/format'
+import {
+  loadAllStats,
+  loadBookStats,
+  loadDailyStats,
+  weeklyReading,
+  type BookReadingStats,
+  type DailyReadingStats,
+} from '../../core/readingStats'
+import {
+  bookReadingStatus,
+  filterBooksByStatus,
+  loadLibraryView,
+  saveLibraryView,
+  type LibraryFilter,
+  type LibraryView,
+} from '../../core/libraryView'
 import { loadPinned, savePinned, sortPinnedFirst } from '../../core/pins'
 import { Icon } from '../Icons'
 import BookInfoModal from './BookInfoModal'
@@ -41,7 +66,140 @@ const LONG_PRESS_MS = 450
 /** 长按期间允许的指针抖动半径（像素） */
 const LONG_PRESS_TOLERANCE = 10
 
-/** 单本书卡片：负责封面 object URL 的创建与释放 + 长按判定 */
+const FILTER_OPTIONS: { value: LibraryFilter; label: string }[] = [
+  { value: 'all', label: '全部' },
+  { value: 'reading', label: '在读' },
+  { value: 'finished', label: '已完成' },
+  { value: 'unread', label: '未读' },
+]
+
+const STATUS_LABEL = {
+  unread: '未读',
+  reading: '在读',
+  finished: '已读完',
+} as const
+
+/**
+ * 卡片 / 列表行的长按选择手势。
+ * 选择模式下不启动长按（单击直接切换选中）；长按触发后的那次 click 被吞掉。
+ */
+function useLongPressSelection(selectionMode: boolean, onLongPress: () => void) {
+  const pressTimerRef = useRef<number | null>(null)
+  const pressStartRef = useRef<{ x: number; y: number } | null>(null)
+  const suppressClickRef = useRef(false)
+
+  const cancel = useCallback(() => {
+    if (pressTimerRef.current != null) {
+      window.clearTimeout(pressTimerRef.current)
+      pressTimerRef.current = null
+    }
+    pressStartRef.current = null
+  }, [])
+
+  // 卸载时清掉未触发的计时器，避免对已卸载组件 setState
+  useEffect(() => cancel, [cancel])
+
+  const onPointerDown = (e: ReactPointerEvent) => {
+    if (e.button !== 0) return
+    // 已进入选择模式：单击直接切换，无需长按
+    if (selectionMode) return
+    suppressClickRef.current = false
+    pressStartRef.current = { x: e.clientX, y: e.clientY }
+    pressTimerRef.current = window.setTimeout(() => {
+      pressTimerRef.current = null
+      suppressClickRef.current = true
+      onLongPress()
+    }, LONG_PRESS_MS)
+  }
+
+  const onPointerMove = (e: ReactPointerEvent) => {
+    const start = pressStartRef.current
+    if (!start || pressTimerRef.current == null) return
+    // 拖动超过容差视为滚动/拖拽，不再触发长按
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > LONG_PRESS_TOLERANCE) {
+      cancel()
+    }
+  }
+
+  /** 返回 true 表示这次 click 来自刚触发过的长按，应被吞掉 */
+  const consumeSuppressedClick = () => {
+    if (!suppressClickRef.current) return false
+    suppressClickRef.current = false
+    return true
+  }
+
+  return {
+    onPointerDown,
+    onPointerMove,
+    onPointerUp: cancel,
+    onPointerCancel: cancel,
+    onPointerLeave: cancel,
+    consumeSuppressedClick,
+  }
+}
+
+/**
+ * 封面渲染：负责 cover Blob → object URL 的创建与释放、加载失败回落首字封面。
+ * 父级以 book.id 作为 key，切换书籍时组件重建、失败状态自然复位。
+ * 封面 URL 直接写到 DOM 节点（而不是经 state 传给 <img src>），
+ * 避免 StrictMode 清理阶段 revoke 的旧 URL 被 React 再次提交到 img.src。
+ */
+function BookCover({
+  book,
+  alt = '',
+  className = '',
+  children,
+}: {
+  book: BookMetaLite
+  alt?: string
+  className?: string
+  children?: ReactNode
+}) {
+  const imgRef = useRef<HTMLImageElement>(null)
+  /** 当前生效的封面 URL（onError 用它区分"旧 URL 被 revoke"与"真解码失败"） */
+  const currentUrlRef = useRef<string | null>(null)
+  /** 封面解码失败时退回文字封面，避免破图问号 */
+  const [coverFailed, setCoverFailed] = useState(false)
+
+  useEffect(() => {
+    if (!book.cover || !imgRef.current) return
+    const url = URL.createObjectURL(book.cover)
+    currentUrlRef.current = url
+    imgRef.current.src = url
+    // 卸载或封面变化时释放 object URL（内存优先约束：位图不驻留）
+    return () => {
+      URL.revokeObjectURL(url)
+      if (currentUrlRef.current === url) currentUrlRef.current = null
+    }
+  }, [book.cover])
+
+  const initial = book.title.charAt(0).toUpperCase()
+
+  return (
+    <div className={`book-cover${className ? ` ${className}` : ''}`}>
+      {book.cover && !coverFailed ? (
+        <img
+          ref={imgRef}
+          alt={alt}
+          loading="lazy"
+          onError={() => {
+            // StrictMode 清理阶段 revoke 旧 URL 也会触发 error（此时 src 已换成新 URL），
+            // 忽略这类"过期错误"，只对当前生效 URL 的失败降级。
+            const img = imgRef.current
+            if (!img || (currentUrlRef.current && img.src !== currentUrlRef.current)) return
+            console.warn(`封面加载失败：《${book.title}》，改用文字封面`)
+            setCoverFailed(true)
+          }}
+        />
+      ) : (
+        <div className="book-cover-fallback" aria-hidden="true">{initial}</div>
+      )}
+      {children}
+    </div>
+  )
+}
+
+/** 单本书卡片：负责长按判定 + 封面叠加元素（置顶 / 更多 / 进度线 / 选中） */
 function BookCard({
   book,
   progress,
@@ -70,85 +228,19 @@ function BookCard({
   /** 打开书籍信息面板（hover 右上角「⋯」） */
   onShowInfo: (book: BookMetaLite) => void
 }) {
-  const imgRef = useRef<HTMLImageElement>(null)
-  /** 当前生效的封面 URL（onError 用它区分"旧 URL 被 revoke"与"真解码失败"） */
-  const currentUrlRef = useRef<string | null>(null)
-  /** 封面解码失败时退回文字封面，避免破图问号 */
-  const [coverFailed, setCoverFailed] = useState(false)
-
-  /** 长按计时器与按下位置 */
-  const pressTimerRef = useRef<number | null>(null)
-  const pressStartRef = useRef<{ x: number; y: number } | null>(null)
-  /** 长按刚触发时吞掉紧随其后的 click，避免刚选中就被取消 */
-  const suppressClickRef = useRef(false)
-
-  // 封面 URL 直接在 effect 里写到 DOM 节点上（而不是经 React state 传给 <img src>）：
-  // StrictMode 会跑「挂载→清理→再挂载」，若 URL 经 state 传递，第一次清理 revoke 掉的
-  // URL 可能恰好被 React 提交给 <img>，浏览器拿到失效 URL 就一直停在"未加载"状态
-  // （破图问号）。这里每次 setup 都重新 createObjectURL 并直接赋给 img.src，
-  // 保证 <img> 最终拿到的一定是有效 URL；cleanup 再释放。
-  useEffect(() => {
-    if (!book.cover || !imgRef.current) return
-    const url = URL.createObjectURL(book.cover)
-    currentUrlRef.current = url
-    imgRef.current.src = url
-    // 卸载或封面变化时释放 object URL（内存优先约束：位图不驻留）
-    return () => {
-      URL.revokeObjectURL(url)
-      if (currentUrlRef.current === url) currentUrlRef.current = null
-    }
-  }, [book.cover])
-
-  /** 取消长按（指针抬起 / 移出 / 抖动过大 / 卸载） */
-  const cancelLongPress = useCallback(() => {
-    if (pressTimerRef.current != null) {
-      window.clearTimeout(pressTimerRef.current)
-      pressTimerRef.current = null
-    }
-    pressStartRef.current = null
-  }, [])
-
-  // 卸载时清掉未触发的计时器，避免对已卸载组件 setState
-  useEffect(() => cancelLongPress, [cancelLongPress])
-
-  const handlePointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0) return
-    // 已进入选择模式：单击直接切换，无需长按
-    if (selectionMode) return
-    suppressClickRef.current = false
-    pressStartRef.current = { x: e.clientX, y: e.clientY }
-    pressTimerRef.current = window.setTimeout(() => {
-      pressTimerRef.current = null
-      suppressClickRef.current = true
-      onLongPress(book)
-    }, LONG_PRESS_MS)
-  }
-
-  const handlePointerMove = (e: React.PointerEvent) => {
-    const start = pressStartRef.current
-    if (!start || pressTimerRef.current == null) return
-    // 拖动超过容差视为滚动/拖拽，不再触发长按
-    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > LONG_PRESS_TOLERANCE) {
-      cancelLongPress()
-    }
-  }
+  const press = useLongPressSelection(selectionMode, () => onLongPress(book))
 
   const handleClick = () => {
-    // 长按触发后浏览器仍会派发 click：吞掉这一次，避免立刻取消选中
-    if (suppressClickRef.current) {
-      suppressClickRef.current = false
-      return
-    }
+    if (press.consumeSuppressedClick()) return
     if (selectionMode) onToggleSelect(book)
     else onOpen(book)
   }
 
-  // 无封面时用书名首字生成占位封面
-  const initial = book.title.charAt(0).toUpperCase()
+  const hasProgress = progress != null && progress > 0.001
+  const percent = hasProgress ? Math.min(100, Math.round(progress * 100)) : 0
 
   return (
-    // 卡片用 role="button" 而不是 <button>：内部没有子按钮了，但保留手势语义
-    // 更贴近原生书架；键盘 Enter/空格手动实现
+    // 卡片用 role="button"：键盘 Enter/空格手动实现
     <div
       className={`book-card${selected ? ' selected' : ''}`}
       role="button"
@@ -162,11 +254,11 @@ function BookCard({
       title={selectionMode ? book.title : `${book.title}（长按选择）`}
       onClick={handleClick}
       onContextMenu={e => onContextMenu(e, book)}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={cancelLongPress}
-      onPointerCancel={cancelLongPress}
-      onPointerLeave={cancelLongPress}
+      onPointerDown={press.onPointerDown}
+      onPointerMove={press.onPointerMove}
+      onPointerUp={press.onPointerUp}
+      onPointerCancel={press.onPointerCancel}
+      onPointerLeave={press.onPointerLeave}
       onKeyDown={e => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
@@ -175,25 +267,7 @@ function BookCard({
         }
       }}
     >
-      <div className="book-cover">
-        {book.cover && !coverFailed ? (
-          <img
-            ref={imgRef}
-            alt={book.title}
-            loading="lazy"
-            onError={() => {
-              // StrictMode 清理阶段 revoke 旧 URL 也会触发 error（此时 src 已换成新 URL），
-              // 忽略这类"过期错误"，只对当前生效 URL 的失败降级。
-              const img = imgRef.current
-              if (!img || (currentUrlRef.current && img.src !== currentUrlRef.current)) return
-              console.warn(`封面加载失败：《${book.title}》，改用文字封面`)
-              setCoverFailed(true)
-            }}
-          />
-        ) : (
-          <div className="book-cover-fallback" aria-hidden="true">{initial}</div>
-        )}
-
+      <BookCover book={book} alt={book.title}>
         {/* 置顶标记：判断"为什么这本书排在最前"的视觉线索（左上角，右上角留给「⋯」） */}
         {pinned && !selected && (
           <span className="book-pin" role="img" aria-label="已置顶">
@@ -224,19 +298,130 @@ function BookCard({
             <Icon name="check" size={14} />
           </span>
         )}
-      </div>
+      </BookCover>
       {/*
        * 文本区固定两行（对齐 Readest 书架网格）：
        *   第一行书名（单行省略），第二行阅读百分比。
-       * 作者不展示：书架以封面为主，作者信息留给书籍详情页。
+       * 作者不展示：书架以封面为主，作者信息留给书籍详情页 / 列表视图。
        * 未读时第二行留空占位，保证同一行卡片等高。
        */}
       <div className="book-meta">
         <div className="book-title">{book.title}</div>
-        <div className="book-progress">
-          {progress != null && progress > 0.001 ? `${Math.round(progress * 100)}%` : ''}
+        <div className="book-progress">{hasProgress ? `${percent}%` : ''}</div>
+      </div>
+    </div>
+  )
+}
+
+/** 列表视图的单行书籍 */
+function BookRow({
+  book,
+  progress,
+  stats,
+  pinned,
+  selected,
+  selectionMode,
+  onOpen,
+  onLongPress,
+  onToggleSelect,
+  onContextMenu,
+  onShowInfo,
+}: {
+  book: BookMetaLite
+  progress?: number
+  stats?: BookReadingStats
+  pinned: boolean
+  selected: boolean
+  selectionMode: boolean
+  onOpen: (book: BookMetaLite) => void
+  onLongPress: (book: BookMetaLite) => void
+  onToggleSelect: (book: BookMetaLite) => void
+  onContextMenu: (e: React.MouseEvent, book: BookMetaLite) => void
+  onShowInfo: (book: BookMetaLite) => void
+}) {
+  const press = useLongPressSelection(selectionMode, () => onLongPress(book))
+  const status = bookReadingStatus(progress)
+  const percent = progress != null && progress > 0.001 ? Math.min(100, Math.round(progress * 100)) : 0
+
+  const handleClick = () => {
+    if (press.consumeSuppressedClick()) return
+    if (selectionMode) onToggleSelect(book)
+    else onOpen(book)
+  }
+
+  return (
+    <div
+      className={`book-row${selected ? ' selected' : ''}`}
+      role="button"
+      tabIndex={0}
+      aria-pressed={selectionMode ? selected : undefined}
+      aria-label={
+        selectionMode
+          ? `${selected ? '取消选择' : '选择'}《${book.title}》`
+          : `打开《${book.title}》`
+      }
+      title={selectionMode ? book.title : `${book.title}（长按选择）`}
+      onClick={handleClick}
+      onContextMenu={e => onContextMenu(e, book)}
+      onPointerDown={press.onPointerDown}
+      onPointerMove={press.onPointerMove}
+      onPointerUp={press.onPointerUp}
+      onPointerCancel={press.onPointerCancel}
+      onPointerLeave={press.onPointerLeave}
+      onKeyDown={e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          if (selectionMode) onToggleSelect(book)
+          else onOpen(book)
+        }
+      }}
+    >
+      <div className="book-row-main">
+        <BookCover book={book} alt={book.title} className="book-cover-mini">
+          {selected && (
+            <span className="book-check book-check-mini" aria-hidden="true">
+              <Icon name="check" size={11} />
+            </span>
+          )}
+        </BookCover>
+        <div className="book-row-info">
+          <div className="book-row-title">
+            {pinned && !selectionMode && (
+              <span className="book-row-pin" title="已置顶">
+                <Icon name="pin" size={12} />
+              </span>
+            )}
+            <span className="book-row-name" title={book.title}>{book.title}</span>
+          </div>
+          <div className="book-row-author">{book.author || '未知作者'}</div>
         </div>
       </div>
+      <div className="book-row-progress">
+        <div className="progress-track">
+          <i style={{ width: `${percent}%` }} />
+        </div>
+        <span className="book-row-percent">{formatPercent(progress)}</span>
+      </div>
+      <div className="book-row-status">
+        <span className={`status-badge ${status}`}>{STATUS_LABEL[status]}</span>
+      </div>
+      <div className="book-row-time">{formatReadingTime(stats?.totalSeconds)}</div>
+      {selectionMode ? (
+        <span className="book-row-more-spacer" aria-hidden="true" />
+      ) : (
+        <button
+          className="book-row-more"
+          title="书籍信息"
+          aria-label={`查看《${book.title}》的信息`}
+          onPointerDown={e => e.stopPropagation()}
+          onClick={e => {
+            e.stopPropagation()
+            onShowInfo(book)
+          }}
+        >
+          <Icon name="more" size={16} />
+        </button>
+      )}
     </div>
   )
 }
@@ -248,6 +433,10 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set())
   /** 置顶的书籍 id 列表（localStorage 持久化） */
   const [pinnedIds, setPinnedIds] = useState<string[]>(() => loadPinned())
+  /** 书架展示方式：封面网格 / 列表（localStorage 记忆） */
+  const [view, setView] = useState<LibraryView>(() => loadLibraryView())
+  /** 当前筛选 */
+  const [filter, setFilter] = useState<LibraryFilter>('all')
   /**
    * 进度映射：hash → 全书比例。
    * 用惰性初始化（挂载时读一次）而非 effect——从阅读视图返回书架时
@@ -258,6 +447,21 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
     for (const p of loadAllProgress()) map[p.hash] = p.overall
     return map
   })
+  /**
+   * 阅读统计（每本累计 + 全局每日）。
+   * 首屏先惰性读一次，挂载后再异步刷新一次：从阅读页返回时，
+   * Library 的渲染早于 ReaderView 卸载 cleanup 的最后一次落盘，
+   * 不在挂载后重读会拿不到刚才那一小段阅读时长。
+   */
+  const [statsMap, setStatsMap] = useState<Record<string, BookReadingStats>>(() => loadAllStats())
+  const [dailyStats, setDailyStats] = useState<DailyReadingStats>(() => loadDailyStats())
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setStatsMap(loadAllStats())
+      setDailyStats(loadDailyStats())
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [books])
 
   const clearSelection = useCallback(() => {
     setSelectedIds(prev => (prev.size === 0 ? prev : new Set<string>()))
@@ -276,7 +480,7 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
     }
   }, [])
 
-  /** 置顶写入（胶囊批量操作与信息面板单本操作共用） */
+  /** 置顶写入（胶囊批量操作与右键菜单共用） */
   const applyPin = useCallback((ids: string[], pin: boolean) => {
     const next = pin
       ? [...new Set([...pinnedIds, ...ids])]
@@ -331,6 +535,55 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
   /** 书架显示顺序：置顶优先，组内保持原有顺序 */
   const orderedBooks = useMemo(() => sortPinnedFirst(books, pinnedIds), [books, pinnedIds])
 
+  /** 各状态数量（筛选胶囊用） */
+  const counts = useMemo(() => {
+    const result = { all: orderedBooks.length, reading: 0, finished: 0, unread: 0 }
+    for (const book of orderedBooks) {
+      result[bookReadingStatus(progressMap[book.hash])]++
+    }
+    return result
+  }, [orderedBooks, progressMap])
+
+  /** 当前筛选后的书籍（保持置顶优先顺序） */
+  const visibleBooks = useMemo(
+    () => filterBooksByStatus(orderedBooks, progressMap, filter),
+    [orderedBooks, progressMap, filter],
+  )
+
+  /**
+   * 「继续阅读」选书：
+   *   1. 在读的书里取最后阅读时间最近的一本
+   *   2. 没有在读 → 已读完里最近读过的
+   *   3. 都没有（全部未读）→ 书架第一本
+   */
+  const continueBook = useMemo(() => {
+    if (orderedBooks.length === 0) return null
+    const latestRead = (list: BookMetaLite[]) =>
+      [...list].sort(
+        (a, b) => (statsMap[b.hash]?.lastReadAt ?? 0) - (statsMap[a.hash]?.lastReadAt ?? 0),
+      )[0]
+    const reading = orderedBooks.filter(
+      book => bookReadingStatus(progressMap[book.hash]) === 'reading',
+    )
+    if (reading.length > 0) return latestRead(reading)
+    const finished = orderedBooks.filter(
+      book => bookReadingStatus(progressMap[book.hash]) === 'finished',
+    )
+    if (finished.length > 0) return latestRead(finished)
+    return orderedBooks[0]
+  }, [orderedBooks, progressMap, statsMap])
+
+  const weekly = useMemo(() => weeklyReading(dailyStats), [dailyStats])
+  const totalSeconds = useMemo(
+    () => Object.values(dailyStats).reduce((sum, seconds) => sum + seconds, 0),
+    [dailyStats],
+  )
+  /** 有阅读记录的天数（累计阅读卡的副信息，避免和筛选胶囊的在读/未读计数重复） */
+  const activeDays = useMemo(
+    () => Object.values(dailyStats).filter(seconds => seconds > 0).length,
+    [dailyStats],
+  )
+
   // 选择模式下 Esc 退出（独立监听，避免和菜单状态耦合）
   useEffect(() => {
     if (!selectionMode) return
@@ -356,39 +609,263 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
     clearSelection()
   }
 
+  const changeView = (next: LibraryView) => {
+    if (next === view) return
+    setView(next)
+    saveLibraryView(next)
+  }
+
+  const changeFilter = (next: LibraryFilter) => {
+    if (next !== filter) {
+      setFilter(next)
+      clearSelection()
+    }
+  }
+
+  const continuePercent =
+    continueBook && continueBookProgress(progressMap[continueBook.hash]) > 0
+      ? Math.min(100, Math.round((progressMap[continueBook.hash] ?? 0) * 100))
+      : 0
+  const continueStatus = continueBook
+    ? bookReadingStatus(progressMap[continueBook.hash])
+    : 'unread'
+  const continueStats = continueBook ? statsMap[continueBook.hash] : undefined
+  const continueEyebrow =
+    continueStatus === 'reading' ? '继续阅读' : continueStatus === 'finished' ? '已读完' : '开始阅读'
+  const continueButtonLabel =
+    continueStatus === 'reading' ? '继续阅读' : continueStatus === 'finished' ? '再次阅读' : '开始阅读'
+
+  const weekDiff = weekly.totalSeconds - weekly.previousWeekSeconds
+  const weeklyCompare =
+    weekly.previousWeekSeconds > 0
+      ? weekDiff === 0
+        ? '与上周持平'
+        : `较上周 ${weekDiff > 0 ? '+' : '-'}${formatReadingTime(Math.abs(weekDiff))}`
+      : weekly.totalSeconds > 0
+        ? '本周开始阅读'
+        : '还没有阅读记录'
+  const weekMax = Math.max(1, ...weekly.days.map(day => day.seconds))
+  const weeklyText =
+    weekly.totalSeconds > 0 ? formatReadingTime(weekly.totalSeconds) : '0 分钟'
+  const totalText = totalSeconds > 0 ? formatReadingTime(totalSeconds) : '0 分钟'
+
   return (
     <div
       className="shelf"
-      role="grid"
+      role="region"
       aria-label="书架"
       onClick={e => {
-        // 点击空白处退出选择模式（卡片冒泡上来的事件 target 不是容器本身）
-        if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('shelf-grid')) {
+        // 点击空白处退出选择模式（卡片/列表行冒泡上来的事件 target 不是容器本身）
+        const target = e.target as HTMLElement
+        if (
+          target === e.currentTarget ||
+          target.classList.contains('shelf-grid') ||
+          target.classList.contains('book-list-body') ||
+          target.classList.contains('shelf-empty')
+        ) {
           clearSelection()
         }
       }}
     >
-      <div className="shelf-grid">
-        {orderedBooks.map(book => (
-          <BookCard
-            key={book.id}
-            book={book}
-            progress={progressMap[book.hash]}
-            pinned={pinnedIds.includes(book.id)}
-            selected={selectedIds.has(book.id)}
-            selectionMode={selectionMode}
-            onOpen={onOpen}
-            onLongPress={startSelection}
-            onToggleSelect={toggleSelect}
-            onContextMenu={(e, target) => {
-              // 阻止浏览器默认菜单，改用自定义上下文菜单
-              e.preventDefault()
-              setMenu({ x: e.clientX, y: e.clientY, book: target })
-            }}
-            onShowInfo={showInfo}
-          />
-        ))}
+      <div className="library-head">
+        <div className="library-heading">
+          <h1>书架</h1>
+          <span className="library-count">{books.length} 本书</span>
+        </div>
+        <div className="view-toggle" role="group" aria-label="视图切换">
+          <button
+            type="button"
+            className={view === 'grid' ? 'active' : ''}
+            aria-pressed={view === 'grid'}
+            title="封面视图"
+            aria-label="封面视图"
+            onClick={() => changeView('grid')}
+          >
+            <Icon name="grid" size={16} />
+          </button>
+          <button
+            type="button"
+            className={view === 'list' ? 'active' : ''}
+            aria-pressed={view === 'list'}
+            title="列表视图"
+            aria-label="列表视图"
+            onClick={() => changeView('list')}
+          >
+            <Icon name="list" size={16} />
+          </button>
+        </div>
       </div>
+
+      {/* 阅读概览：继续阅读 + 本周 / 累计统计（A 方案主结构） */}
+      {books.length > 0 && (
+        <section className="shelf-bento" aria-label="阅读概览">
+        {continueBook && (
+          <div className={`continue-card${selectionMode ? ' disabled' : ''}`}>
+            <div className="continue-cover-wrap">
+              <BookCover key={continueBook.id} book={continueBook} alt={continueBook.title} />
+            </div>
+            <div className="continue-info">
+              <span className="continue-eyebrow">
+                <Icon name="reading" size={13} />
+                {continueEyebrow}
+              </span>
+              <h2 className="continue-title" title={continueBook.title}>
+                {continueBook.title}
+              </h2>
+              <div className="continue-meta">
+                {continueBook.author && <span>{continueBook.author}</span>}
+                {continueBook.author && <span className="dot-sep" aria-hidden="true">·</span>}
+                {continueStatus === 'unread' ? (
+                  <span>尚未开始</span>
+                ) : (
+                  continueStats &&
+                  continueStats.totalSeconds > 0 && (
+                    <>
+                      <span className="dot-sep" aria-hidden="true">·</span>
+                      <span>阅读 {formatReadingTime(continueStats.totalSeconds)}</span>
+                    </>
+                  )
+                )}
+              </div>
+              <div className="continue-progress">
+                <div className="progress-track continue-track">
+                  <i style={{ width: `${continuePercent}%` }} />
+                </div>
+                <span className="continue-percent">
+                  {continueStatus === 'unread' ? '0%' : `${formatPercent(progressMap[continueBook.hash])}`}
+                </span>
+              </div>
+              <button
+                className="continue-btn"
+                type="button"
+                disabled={selectionMode}
+                onClick={() => onOpen(continueBook)}
+              >
+                <Icon name="reading" size={15} />
+                <span>{continueButtonLabel}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="shelf-stats">
+          <div className="stat-card">
+            <div className="stat-card-head">
+              <span className="stat-label">
+                <Icon name="clock" size={14} />
+                本周阅读
+              </span>
+              <span className="stat-compare">{weeklyCompare}</span>
+            </div>
+            <div className="stat-value">{weeklyText}</div>
+            <div className="week-bars" aria-hidden="true">
+              {weekly.days.map(day => (
+                <i
+                  key={day.day}
+                  className={day.isToday ? 'today' : undefined}
+                  style={{
+                    height: `${day.seconds > 0 ? Math.max(10, Math.round((day.seconds / weekMax) * 100)) : 5}%`,
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-card-head">
+              <span className="stat-label">
+                <Icon name="books" size={14} />
+                累计阅读
+              </span>
+              <span className="stat-compare">{counts.finished} 本读完</span>
+            </div>
+            <div className="stat-value">{totalText}</div>
+            <div className="stat-sub">
+              {activeDays > 0 ? `有阅读记录 ${activeDays} 天` : '还没有阅读记录'}
+            </div>
+          </div>
+        </div>
+      </section>
+      )}
+
+      {/* 筛选胶囊 */}
+      {books.length > 0 && (
+        <div className="filter-chips" role="group" aria-label="筛选书籍">
+          {FILTER_OPTIONS.map(option => (
+            <button
+              key={option.value}
+              type="button"
+              className={`filter-chip${filter === option.value ? ' active' : ''}`}
+              aria-pressed={filter === option.value}
+              onClick={() => changeFilter(option.value)}
+            >
+              {option.label}
+              <span className="filter-count">{counts[option.value]}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {orderedBooks.length === 0 ? (
+        <div className="shelf-empty">
+          <p>书架还是空的</p>
+          <span>点击左上角「+」或把 EPUB / TXT / CBZ 文件拖进窗口开始阅读</span>
+        </div>
+      ) : visibleBooks.length === 0 ? (
+        <div className="shelf-empty">这个筛选下还没有书</div>
+      ) : view === 'grid' ? (
+        <div className="shelf-grid">
+          {visibleBooks.map(book => (
+            <BookCard
+              key={book.id}
+              book={book}
+              progress={progressMap[book.hash]}
+              pinned={pinnedIds.includes(book.id)}
+              selected={selectedIds.has(book.id)}
+              selectionMode={selectionMode}
+              onOpen={onOpen}
+              onLongPress={startSelection}
+              onToggleSelect={toggleSelect}
+              onContextMenu={(e, target) => {
+                // 阻止浏览器默认菜单，改用自定义上下文菜单
+                e.preventDefault()
+                setMenu({ x: e.clientX, y: e.clientY, book: target })
+              }}
+              onShowInfo={showInfo}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="book-list">
+          <div className="book-list-head">
+            <span>书名</span>
+            <span>阅读进度</span>
+            <span className="book-list-col-status">状态</span>
+            <span className="book-list-col-time">阅读时长</span>
+            <span />
+          </div>
+          <div className="book-list-body">
+            {visibleBooks.map(book => (
+              <BookRow
+                key={book.id}
+                book={book}
+                progress={progressMap[book.hash]}
+                stats={statsMap[book.hash]}
+                pinned={pinnedIds.includes(book.id)}
+                selected={selectedIds.has(book.id)}
+                selectionMode={selectionMode}
+                onOpen={onOpen}
+                onLongPress={startSelection}
+                onToggleSelect={toggleSelect}
+                onContextMenu={(e, target) => {
+                  e.preventDefault()
+                  setMenu({ x: e.clientX, y: e.clientY, book: target })
+                }}
+                onShowInfo={showInfo}
+              />
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 选择模式操作条：底部居中的胶囊（移出 / 分组 / 置顶 / 取消） */}
       {selectedBooks.length > 0 && (
@@ -440,13 +917,21 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
       )}
 
       {/* 书籍信息面板（hover「⋯」/ 右键菜单触发） */}
+      {/* 阅读时长打开时现读：从阅读页返回时 Library 的渲染早于 ReaderView
+          卸载 cleanup 的最后一次落盘，挂载时预读的映射会漏掉刚读完的那一段 */}
       {info && (
         <BookInfoModal
           book={info}
           progress={progressMap[info.hash]}
+          readingSeconds={loadBookStats(info.hash)?.totalSeconds}
           onClose={() => setInfo(null)}
         />
       )}
     </div>
   )
+}
+
+/** 进度是否视为「已开始」（与 bookReadingStatus 的阈值一致） */
+function continueBookProgress(progress?: number): number {
+  return progress != null && Number.isFinite(progress) && progress > 0.001 ? progress : 0
 }

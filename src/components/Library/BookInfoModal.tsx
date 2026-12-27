@@ -2,7 +2,7 @@
  * 书籍信息面板（参考 Readest 的 BookDetailModal）
  *
  * 触发：卡片 hover 右上角「⋯」/ 右键菜单「书籍信息」。
- * 内容：封面 + 书名作者 + 格式/大小/导入时间/进度/文件名。
+ * 内容：封面 + 书名作者 + 格式/大小/导入时间/进度/阅读时长/文件名。
  * 纯信息展示，不放动作按钮（打开/置顶/移出走卡片与右键菜单）。
  *
  * 为什么是居中模态而不是贴着卡片的气泡：
@@ -13,7 +13,13 @@
 
 import { useEffect, useRef } from 'react'
 import type { BookRecord } from '../../core/Book'
-import { bookFormatLabel, formatBytes, formatDate, formatPercent } from '../../core/format'
+import {
+  bookFormatLabel,
+  formatBytes,
+  formatDate,
+  formatPercent,
+  formatReadingTime,
+} from '../../core/format'
 import { Icon } from '../Icons'
 
 interface Props {
@@ -21,13 +27,25 @@ interface Props {
   book: BookRecord
   /** 全书阅读比例 0~1 */
   progress?: number
+  /** 累计阅读秒数（没有统计记录时为 undefined） */
+  readingSeconds?: number
   onClose: () => void
 }
 
-/** 信息格：标签在上、值在下（一行 3 项）；wide = 跨整行，给长值用 */
-function Row({ label, value, wide }: { label: string; value: string; wide?: boolean }) {
+/** 信息格：标签在上、值在下（一行 3 项）；wide 跨 2 列，full 独占一行 */
+function Row({
+  label,
+  value,
+  wide,
+  full,
+}: {
+  label: string
+  value: string
+  wide?: boolean
+  full?: boolean
+}) {
   return (
-    <div className={`book-info-row${wide ? ' wide' : ''}`}>
+    <div className={`book-info-row${wide ? ' wide' : ''}${full ? ' full' : ''}`}>
       <span className="book-info-label">{label}</span>
       <span className="book-info-value" title={value}>{value}</span>
     </div>
@@ -37,6 +55,7 @@ function Row({ label, value, wide }: { label: string; value: string; wide?: bool
 export default function BookInfoModal({
   book,
   progress,
+  readingSeconds,
   onClose,
 }: Props) {
   const coverRef = useRef<HTMLImageElement>(null)
@@ -99,7 +118,8 @@ export default function BookInfoModal({
           <Row label="大小" value={formatBytes(book.file.size)} />
           <Row label="导入时间" value={formatDate(book.addedAt)} />
           <Row label="阅读进度" value={formatPercent(progress)} />
-          <Row label="文件名" value={book.fileName} wide />
+          <Row label="阅读时长" value={formatReadingTime(readingSeconds)} wide />
+          <Row label="文件名" value={book.fileName} full />
         </div>
 
       </div>

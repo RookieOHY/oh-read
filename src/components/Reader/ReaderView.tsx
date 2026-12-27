@@ -38,6 +38,7 @@ import { useBookSearch } from './useBookSearch'
 import { useAnnotations } from './useAnnotations'
 import { NoteEditor, SelectionToolbar } from './SelectionToolbar'
 import TypographyDock, { type TypeSection } from './TypographyDock'
+import { useReadingClock } from './useReadingClock'
 import { Icon } from '../Icons'
 
 /**
@@ -183,6 +184,8 @@ export default function ReaderView({
   const typeDockRef = useRef<HTMLDivElement>(null)
   /** 点书页（iframe 内）时收起弹出层；iframe 事件不冒泡到 window，要单独绑 */
   const onDocPointerDown = useCallback(() => setTypeSection(null), [])
+  /** 阅读时长统计：书籍打开完成（ready）后才开始计时；返回稳定的活动上报回调 */
+  const noteReadingActivity = useReadingClock(book.hash, ready)
 
   /**
    * 全书搜索状态放在这里（不是搜索面板里）：
@@ -252,6 +255,8 @@ export default function ReaderView({
         // relocate = 阅读位置变化：换算全书比例并节流保存
         view.addEventListener('relocate', (e: any) => {
           if (cancelled) return
+          // 翻页 / 滚动停稳都算在阅读（TXT 滚动模式没有翻页键，靠 relocate 上报）
+          noteReadingActivity()
           const { index, fraction, tocItem } = e.detail
           // 当前章节 href → 目录高亮（foliate 的 progress 引擎随 relocate 给出）
           if (tocItem?.href) setCurrentHref(tocItem.href)
@@ -318,6 +323,10 @@ export default function ReaderView({
           doc?.addEventListener?.('keydown', onDocEsc)
           // 点书页 = 点面板外面（iframe 里的 pointerdown 不冒泡到 window）
           doc?.addEventListener?.('pointerdown', onDocPointerDown)
+          // 章节 iframe 内的操作不会冒泡到父窗口，阅读时长统计要单独上报活动
+          doc?.addEventListener?.('pointerdown', noteReadingActivity)
+          doc?.addEventListener?.('keydown', noteReadingActivity)
+          doc?.addEventListener?.('wheel', noteReadingActivity, { passive: true })
           // 深色外观 + 自定义排版：把样式注入本章文档（setStyles 会记住，换章自动复用）
           const scrolled = view.renderer?.getAttribute?.('flow') === 'scrolled'
           applyReaderTheme(view.renderer, typographyRef.current, { scrolled })
@@ -369,7 +378,7 @@ export default function ReaderView({
       releaseReader(view)
       viewRef.current = null
     }
-  }, [book.id, attachAnnotations, detachAnnotations, onDocPointerDown])
+  }, [book.id, attachAnnotations, detachAnnotations, onDocPointerDown, noteReadingActivity])
 
   /** 排版/版式变化：落到 renderer 上；签名相同则跳过（打开书时已同步应用过一次） */
   useEffect(() => {

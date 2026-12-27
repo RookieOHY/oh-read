@@ -84,6 +84,19 @@ describe('buildReaderCss', () => {
     const serif = buildReaderCss({ ...customTypography(), fontFamily: 'serif' })
     expect(serif).toContain('font-family: "Songti SC"')
     expect(buildReaderCss(customTypography())).not.toContain('font-family: "Songti SC"')
+    // 系统字体不注入 @font-face，避免无谓的字体下载
+    expect(serif).not.toContain('@font-face')
+  })
+
+  it('霞鹜文楷注入分片 @font-face（绝对地址）并设置字体栈', () => {
+    const css = buildReaderCss({ ...customTypography(), fontFamily: 'wenkai' })
+    expect(css).toContain('@font-face')
+    expect(css).toContain('font-family: "LXGW WenKai Screen"')
+    expect(css).toContain("font-family: 'LXGW WenKai Screen'")
+    expect(css).toContain('unicode-range:')
+    expect(css).toContain('/fonts/lxgw-wenkai-screen/files/lxgwwenkaiscreen-subset-')
+    // 相对路径在 blob iframe 里会失效，不能原样留下
+    expect(css).not.toContain("url('./files/")
   })
 
   it('滚动流（TXT）用 body 内边距补上下留白，分页流交给 renderer margin', () => {

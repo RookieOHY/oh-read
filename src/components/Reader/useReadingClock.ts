@@ -1,0 +1,151 @@
+/**
+ * 阅读时钟 Hook —— 把 ReadingClock 接到浏览器事件与 React 生命周期上
+ *
+ * 只在阅读页（ReaderView）里启用：
+ *   - enabled 为 true（书籍打开完成）后开始计时，避免把加载书的时间算进去
+ *   - 窗口可见且聚焦才算“在读”；失焦延迟 100ms 复核 document.hasFocus()，
+ *     避免焦点进出章节 iframe 时误暂停
+ *   - 窗口层（工具栏 / 抽屉 / 排版胶囊）用 capture 监听 pointerdown / keydown /
+ *     wheel / touchstart；章节 iframe 内的活动由 ReaderView 调 noteActivity 上报
+ *   - 心跳每 TICK_MS 结算一段，攒到 FLUSH_MS 或暂停 / 退出时写入 localStorage
+ *
+ * 返回稳定的 noteActivity 回调（内部经 ref 转发到当前 effect 的时钟），
+ * 可以安全地放进 ReaderView 打开书籍 effect 的依赖数组。
+ */
+
+import { useCallback, useEffect, useRef } from 'react'
+import {
+  FLUSH_MS,
+  ReadingClock,
+  TICK_MS,
+  recordReading,
+  splitSpanByDay,
+  type ReadingSpan,
+} from '../../core/readingStats'
+
+export function useReadingClock(hash: string, enabled: boolean): () => void {
+  const noteRef = useRef<() => void>(() => {})
+  const noteActivity = useCallback(() => noteRef.current(), [])
+
+  useEffect(() => {
+    if (!enabled) {
+      noteRef.current = () => {}
+      return
+    }
+
+    const clock = new ReadingClock()
+    /** 尚未落盘的累计时长（毫秒）与按天拆分 */
+    let pendingMs = 0
+    let pendingDays: Record<string, number> = {}
+
+    /** 窗口当前是否可见且获得焦点（iframe 内的焦点也算在本 document 上） */
+    const engaged = () =>
+      document.visibilityState === 'visible' && document.hasFocus()
+
+    const addSpan = (span: ReadingSpan | null) => {
+      if (!span) return
+      const ms = span.endMs - span.startMs
+      if (!(ms > 0)) return
+      pendingMs += ms
+      for (const part of splitSpanByDay(span.startMs, span.endMs)) {
+        pendingDays[part.day] = (pendingDays[part.day] ?? 0) + part.ms
+      }
+    }
+
+    const flush = () => {
+      if (!(pendingMs > 0)) return
+      const ms = pendingMs
+      const byDay = pendingDays
+      pendingMs = 0
+      pendingDays = {}
+      recordReading(hash, ms, byDay, Date.now())
+    }
+
+    /** 暂停计时并把最后一段与内存里的累计立即落盘 */
+    const pauseAndFlush = (now: number) => {
+      addSpan(clock.pause(now))
+      flush()
+    }
+
+    const onActivity = () => {
+      const now = Date.now()
+      if (!engaged()) return
+      clock.noteActivity(now)
+    }
+
+    const onFocus = () => {
+      if (engaged()) clock.resume(Date.now())
+    }
+
+    const onVisibility = () => {
+      if (engaged()) clock.resume(Date.now())
+      else pauseAndFlush(Date.now())
+    }
+
+    // blur 在焦点移进章节 iframe 时也会触发；延迟复核，仍在文档内就不暂停
+    let blurTimer: number | undefined
+    const onBlur = () => {
+      if (blurTimer !== undefined) window.clearTimeout(blurTimer)
+      blurTimer = window.setTimeout(() => {
+        blurTimer = undefined
+        if (!document.hasFocus()) pauseAndFlush(Date.now())
+      }, 100)
+    }
+
+    const onTick = () => {
+      const now = Date.now()
+      if (!engaged()) {
+        pauseAndFlush(now)
+        return
+      }
+      addSpan(clock.tick(now))
+      // 空闲超时自动暂停：把之前攒的几段先落盘
+      if (!clock.isActive()) flush()
+    }
+
+    const onLeave = () => {
+      addSpan(clock.pause(Date.now()))
+      flush()
+    }
+
+    noteRef.current = () => {
+      if (!engaged()) return
+      clock.noteActivity(Date.now())
+    }
+
+    if (engaged()) clock.resume(Date.now())
+
+    window.addEventListener('pointerdown', onActivity, { capture: true, passive: true })
+    window.addEventListener('keydown', onActivity, { capture: true, passive: true })
+    window.addEventListener('wheel', onActivity, { capture: true, passive: true })
+    window.addEventListener('touchstart', onActivity, { capture: true, passive: true })
+    window.addEventListener('focus', onFocus)
+    window.addEventListener('blur', onBlur)
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('pagehide', onLeave)
+    window.addEventListener('beforeunload', onLeave)
+    const tickTimer = window.setInterval(onTick, TICK_MS)
+    const flushTimer = window.setInterval(flush, FLUSH_MS)
+
+    return () => {
+      window.clearInterval(tickTimer)
+      window.clearInterval(flushTimer)
+      if (blurTimer !== undefined) window.clearTimeout(blurTimer)
+      window.removeEventListener('pointerdown', onActivity, true)
+      window.removeEventListener('keydown', onActivity, true)
+      window.removeEventListener('wheel', onActivity, true)
+      window.removeEventListener('touchstart', onActivity, true)
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('blur', onBlur)
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('pagehide', onLeave)
+      window.removeEventListener('beforeunload', onLeave)
+      noteRef.current = () => {}
+      // 离开阅读页（按钮 / Esc / 菜单）时结算并落盘，与进度补写同一时机
+      addSpan(clock.pause(Date.now()))
+      flush()
+    }
+  }, [hash, enabled])
+
+  return noteActivity
+}

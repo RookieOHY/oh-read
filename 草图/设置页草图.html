@@ -1,0 +1,1806 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>oread · 设置页调研与草图</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0e;
+    --panel: #151517;
+    --panel-2: #1b1b1e;
+    --panel-3: #222226;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.14);
+    --text: #f4f4f6;
+    --text-2: #a4a4ad;
+    --text-3: #6f6f78;
+    --accent: #0a84ff;
+    --accent-soft: rgba(10, 132, 255, 0.16);
+    --accent-line: rgba(10, 132, 255, 0.42);
+    --purple: #7a2fa8;
+    --purple-soft: rgba(122, 47, 168, 0.16);
+    --danger: #ff453a;
+    --ok: #30d158;
+    --warn: #ffd60a;
+
+    --win-bg: #1c1c1e;
+    --win-content: #171719;
+    --win-titlebar: rgba(246, 246, 248, 0.075);
+    --win-sidebar: rgba(246, 246, 248, 0.045);
+    --win-border: rgba(255, 255, 255, 0.1);
+    --win-line: rgba(255, 255, 255, 0.075);
+    --control-bg: rgba(255, 255, 255, 0.08);
+    --control-active: rgba(255, 255, 255, 0.16);
+    --row-hover: rgba(255, 255, 255, 0.025);
+    --shadow: 0 16px 40px rgba(0, 0, 0, 0.32);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root {
+      color-scheme: light;
+      --page: #f5f5f7;
+      --panel: #ffffff;
+      --panel-2: #f1f1f4;
+      --panel-3: #e7e7ec;
+      --line: rgba(0, 0, 0, 0.08);
+      --line-strong: rgba(0, 0, 0, 0.14);
+      --text: #1d1d1f;
+      --text-2: #5c5c63;
+      --text-3: #86868b;
+      --accent: #0071e3;
+      --accent-soft: rgba(0, 113, 227, 0.12);
+      --accent-line: rgba(0, 113, 227, 0.38);
+      --purple: #7a2fa8;
+      --purple-soft: rgba(122, 47, 168, 0.1);
+      --danger: #d70015;
+      --ok: #248a3d;
+      --warn: #b25000;
+      --win-bg: #ffffff;
+      --win-content: #f7f7f9;
+      --win-titlebar: rgba(0, 0, 0, 0.03);
+      --win-sidebar: rgba(0, 0, 0, 0.025);
+      --win-border: rgba(0, 0, 0, 0.1);
+      --win-line: rgba(0, 0, 0, 0.07);
+      --control-bg: rgba(0, 0, 0, 0.06);
+      --control-active: rgba(0, 0, 0, 0.11);
+      --row-hover: rgba(0, 0, 0, 0.02);
+      --shadow: 0 14px 34px rgba(0, 0, 0, 0.12);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(920px 520px at 88% -12%, var(--purple-soft), transparent 64%),
+      radial-gradient(720px 440px at 4% 0%, var(--accent-soft), transparent 60%),
+      var(--page);
+    color: var(--text);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  button, input { font: inherit; }
+  button { color: inherit; }
+
+  /* ---------- 页面头 ---------- */
+  .page-head {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 48px 28px 18px;
+  }
+  .kicker {
+    margin: 0 0 10px;
+    color: var(--purple);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+  }
+  @media (prefers-color-scheme: dark) {
+    .kicker { color: #c79bea; }
+  }
+  .page-head h1 {
+    margin: 0;
+    font-size: 34px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+  .lead {
+    margin: 12px 0 0;
+    max-width: 780px;
+    color: var(--text-2);
+    line-height: 1.7;
+  }
+  .lead b { color: var(--text); font-weight: 600; }
+
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 10px 28px 80px; }
+
+  /* ---------- 调研结论条 ---------- */
+  .research {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 30px;
+  }
+  @media (max-width: 1080px) { .research { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .research { grid-template-columns: 1fr; } }
+  .research-card {
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+  }
+  .research-card .rc-tag {
+    display: inline-block;
+    margin-bottom: 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--purple);
+  }
+  @media (prefers-color-scheme: dark) {
+    .research-card .rc-tag { color: #c79bea; }
+  }
+  .research-card h3 { margin: 0 0 4px; font-size: 13px; font-weight: 650; }
+  .research-card p { margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.65; }
+  .research-card code, .mono-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10.5px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--panel-2);
+  }
+
+  /* ---------- 章节标题 ---------- */
+  .section-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin: 34px 0 14px;
+  }
+  .section-head h2 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+  }
+  .section-head p {
+    margin: 0;
+    color: var(--text-2);
+    font-size: 12.5px;
+  }
+
+  /* ---------- 优先级看板 ---------- */
+  .prio-cols {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 980px) { .prio-cols { grid-template-columns: 1fr; } }
+  .prio-col {
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--panel);
+    padding: 14px;
+  }
+  .prio-col.p0 { border-color: var(--accent-line); }
+  .prio-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-bottom: 10px;
+  }
+  .prio-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: 0.03em;
+    background: var(--panel-3);
+    color: var(--text-2);
+    border: 1px solid var(--line);
+  }
+  .prio-badge.p0 { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-line); }
+  .prio-badge.p1 { background: rgba(255, 159, 10, 0.14); color: #c77800; border-color: rgba(255, 159, 10, 0.3); }
+  @media (prefers-color-scheme: dark) {
+    .prio-badge.p1 { color: #ffb340; }
+  }
+  .prio-badge.p2 { background: var(--panel-2); color: var(--text-3); }
+  .prio-head strong { font-size: 13px; font-weight: 650; }
+  .prio-head span { margin-left: auto; color: var(--text-3); font-size: 11px; }
+  .pitem {
+    padding: 11px 12px;
+    border-radius: 11px;
+    background: var(--panel-2);
+    border: 1px solid transparent;
+    margin-bottom: 8px;
+  }
+  .pitem:last-child { margin-bottom: 0; }
+  .pitem-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+  .pitem-title h4 { margin: 0; font-size: 13px; font-weight: 650; }
+  .effort {
+    margin-left: auto;
+    flex-shrink: 0;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: var(--panel-3);
+    color: var(--text-2);
+    font-size: 10px;
+    font-weight: 600;
+  }
+  .pitem p { margin: 0; color: var(--text-2); font-size: 11.5px; line-height: 1.65; }
+  .pitem p code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--panel);
+    color: var(--text-2);
+  }
+
+  .not-doing {
+    margin-top: 14px;
+    padding: 13px 16px;
+    border: 1px dashed var(--line-strong);
+    border-radius: 13px;
+    color: var(--text-2);
+    font-size: 12px;
+    line-height: 1.75;
+  }
+  .not-doing b { color: var(--text); font-weight: 650; }
+  .not-doing .nd-title { margin-right: 8px; color: var(--text); font-weight: 650; }
+
+  /* ---------- 方案 A：可交互大草图 ---------- */
+  .option-main {
+    border: 1px solid var(--accent-line);
+    border-radius: 18px;
+    background: linear-gradient(160deg, var(--panel), var(--panel-2));
+    padding: 16px;
+  }
+  .option-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .option-title-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .option-letter {
+    width: 26px; height: 26px;
+    border-radius: 8px;
+    display: grid; place-items: center;
+    background: var(--accent-soft);
+    color: var(--accent);
+    border: 1px solid var(--accent-line);
+    font-size: 12px;
+    font-weight: 750;
+  }
+  .option-head h3 { margin: 0; font-size: 16px; font-weight: 650; }
+  .tag {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--panel-3);
+    color: var(--text-2);
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  .tag.accent { background: var(--accent-soft); color: var(--accent); }
+  .option-desc {
+    margin: 6px 0 0;
+    max-width: 760px;
+    color: var(--text-2);
+    font-size: 12.5px;
+    line-height: 1.7;
+  }
+  .option-desc b { color: var(--text); font-weight: 600; }
+  .option-meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 9px; }
+  .meta-chip {
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    color: var(--text-2);
+    font-size: 11px;
+  }
+  .meta-chip b { color: var(--text); font-weight: 600; }
+
+  /* 窗口 mock（复用真实 App 结构） */
+  .mock-window {
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--win-border);
+    background: var(--win-bg);
+    box-shadow: var(--shadow);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .mock-titlebar {
+    position: relative;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 12px 0 14px;
+    background: var(--win-titlebar);
+    border-bottom: 1px solid var(--win-line);
+  }
+  .lights { display: flex; align-items: center; gap: 6px; }
+  .lights i { width: 9px; height: 9px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1) { background: #ff5f57; }
+  .lights i:nth-child(2) { background: #febc2e; }
+  .lights i:nth-child(3) { background: #28c840; }
+  .mtb-btn {
+    width: 24px; height: 24px;
+    border-radius: 6px;
+    display: grid; place-items: center;
+    color: var(--text-2);
+    margin-left: 8px;
+    background: transparent;
+  }
+  .mtb-btn.active { background: var(--control-active); color: var(--text); }
+  .mtb-btn svg { width: 14px; height: 14px; }
+  .mtb-plus { margin-left: auto; margin-right: 0; }
+
+  .mock-workspace { display: flex; min-height: 590px; }
+  .mock-sidebar {
+    width: 170px;
+    flex-shrink: 0;
+    padding: 12px 8px 10px;
+    background: var(--win-sidebar);
+    border-right: 1px solid var(--win-line);
+    display: flex;
+    flex-direction: column;
+  }
+  .mock-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 10px 12px;
+    font-size: 14px;
+    font-weight: 650;
+    letter-spacing: 0.01em;
+  }
+  .app-mark { display: block; flex-shrink: 0; }
+  .mock-brand .app-mark { width: 20px; height: 20px; }
+  .mock-nav { display: flex; flex-direction: column; gap: 2px; }
+  .mock-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 7px;
+    color: var(--text-2);
+    font-size: 12.5px;
+    white-space: nowrap;
+    background: transparent;
+    border: 0;
+    text-align: left;
+    cursor: default;
+  }
+  .mock-nav-item svg { width: 15px; height: 15px; flex-shrink: 0; }
+  .mock-nav-item.active { background: var(--control-active); color: var(--text); font-weight: 550; }
+  .mock-nav-item.active svg { color: var(--accent); }
+  .mock-nav-gap { flex: 1; }
+  .mock-sidebar.example-note {
+    justify-content: flex-start;
+  }
+  @media (max-width: 740px) {
+    .mock-sidebar { width: 54px; padding-left: 6px; padding-right: 6px; }
+    .mock-sidebar .brand-text,
+    .mock-sidebar .nav-text { display: none; }
+    .mock-brand { justify-content: center; padding-left: 0; padding-right: 0; }
+    .mock-nav-item { justify-content: center; padding: 0; }
+  }
+
+  .mock-content {
+    flex: 1;
+    min-width: 0;
+    padding: 20px 22px 22px;
+    background: var(--win-content);
+    display: flex;
+    flex-direction: column;
+  }
+  .settings-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  .settings-head h2 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 680;
+    letter-spacing: -0.02em;
+  }
+  .settings-head p {
+    margin: 3px 0 0;
+    color: var(--text-3);
+    font-size: 11.5px;
+  }
+  .instant-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 999px;
+    background: var(--control-bg);
+    color: var(--text-2);
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  .instant-chip i {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--ok);
+  }
+
+  .seg-tabs {
+    display: flex;
+    gap: 3px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--control-bg);
+    align-self: flex-start;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+  .seg-tabs button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 13px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+  .seg-tabs button svg { width: 13px; height: 13px; }
+  .seg-tabs button:hover { color: var(--text); }
+  .seg-tabs button[aria-selected="true"] {
+    background: var(--win-bg);
+    color: var(--text);
+    font-weight: 550;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+  }
+  .seg-tabs button[aria-selected="true"] svg { color: var(--accent); }
+
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  .group {
+    border: 1px solid var(--win-line);
+    border-radius: 11px;
+    background: var(--win-bg);
+    margin-bottom: 12px;
+    overflow: hidden;
+  }
+  .group-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px 7px;
+  }
+  .group-head h3 {
+    margin: 0;
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    color: var(--text-3);
+    text-transform: uppercase;
+  }
+  .group-head .group-hint {
+    margin-left: auto;
+    color: var(--text-3);
+    font-size: 10.5px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 11px 14px;
+    border-top: 1px solid var(--win-line);
+  }
+  .row:first-child { border-top: 0; }
+  .row.planned { background: transparent; }
+  .row-label { min-width: 0; }
+  .row-label .rl-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 550;
+  }
+  .row-label .rl-desc {
+    margin-top: 2px;
+    color: var(--text-3);
+    font-size: 10.5px;
+    line-height: 1.5;
+  }
+  .prio {
+    display: inline-flex;
+    align-items: center;
+    height: 15px;
+    padding: 0 4px;
+    border-radius: 4px;
+    font-size: 8.5px;
+    font-weight: 750;
+    letter-spacing: 0.03em;
+    flex-shrink: 0;
+  }
+  .prio.p0 { background: var(--accent-soft); color: var(--accent); }
+  .prio.p1 { background: rgba(255, 159, 10, 0.16); color: #c77800; }
+  .prio.p2 { background: var(--control-bg); color: var(--text-3); }
+  @media (prefers-color-scheme: dark) {
+    .prio.p1 { color: #ffb340; }
+  }
+
+  .row-control { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
+
+  /* 分段控件 */
+  .mini-seg {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 7px;
+    background: var(--control-bg);
+    gap: 2px;
+  }
+  .mini-seg button {
+    height: 22px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 11px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .mini-seg button.active {
+    background: var(--win-bg);
+    color: var(--text);
+    font-weight: 550;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+  }
+
+  /* 开关 */
+  .switch {
+    position: relative;
+    display: inline-block;
+    width: 34px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+  .switch input {
+    position: absolute;
+    opacity: 0;
+    width: 100%; height: 100%;
+    margin: 0;
+    cursor: pointer;
+  }
+  .switch i {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: var(--control-active);
+    transition: background 140ms ease;
+    pointer-events: none;
+  }
+  .switch i::after {
+    content: "";
+    position: absolute;
+    top: 2px; left: 2px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+    transition: transform 140ms ease;
+  }
+  .switch input:checked + i { background: var(--accent); }
+  .switch input:checked + i::after { transform: translateX(14px); }
+
+  /* 步进器 + 滑块 */
+  .stepper {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 7px;
+    background: var(--control-bg);
+    overflow: hidden;
+  }
+  .stepper button {
+    width: 26px; height: 24px;
+    border: 0;
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .stepper button:hover { background: var(--control-active); color: var(--text); }
+  .stepper output {
+    min-width: 40px;
+    text-align: center;
+    font-size: 11.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .range-wrap {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 190px;
+  }
+  .range-wrap input[type="range"] {
+    flex: 1;
+    accent-color: var(--accent);
+    min-width: 0;
+  }
+  .range-wrap output {
+    width: 42px;
+    text-align: right;
+    font-size: 11.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+
+  /* 字体 pills */
+  .font-pills { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+  .font-pill {
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: var(--control-bg);
+    color: var(--text-2);
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .font-pill.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: var(--accent-line);
+    font-weight: 600;
+  }
+
+  /* 文本按钮 */
+  .btn {
+    height: 26px;
+    padding: 0 11px;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: var(--control-bg);
+    color: var(--text);
+    font-size: 11px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--control-active); }
+  .btn.danger { color: var(--danger); border-color: rgba(255, 69, 58, 0.25); background: rgba(255, 69, 58, 0.08); }
+  .btn.danger:hover { background: rgba(255, 69, 58, 0.15); }
+  .btn.subtle { color: var(--text-2); }
+
+  /* 快捷键表 */
+  .kbd-table { width: 100%; border-collapse: collapse; }
+  .kbd-table td {
+    padding: 9px 14px;
+    border-top: 1px solid var(--win-line);
+    font-size: 11.5px;
+  }
+  .kbd-table tr:first-child td { border-top: 0; }
+  .kbd-table td:first-child { color: var(--text); }
+  .kbd-table td:last-child { text-align: right; white-space: nowrap; }
+  .kbd {
+    display: inline-block;
+    min-width: 21px;
+    padding: 2px 6px;
+    margin-left: 4px;
+    border-radius: 5px;
+    background: var(--control-bg);
+    border: 1px solid var(--win-line);
+    color: var(--text);
+    font-size: 10.5px;
+    font-weight: 600;
+    text-align: center;
+    font-family: inherit;
+  }
+
+  /* 存储条 */
+  .storage-wrap { padding: 11px 14px 13px; border-top: 1px solid var(--win-line); }
+  .storage-bar {
+    display: flex;
+    height: 8px;
+    border-radius: 99px;
+    overflow: hidden;
+    background: var(--control-bg);
+    gap: 2px;
+  }
+  .storage-bar i { display: block; height: 100%; }
+  .sb-books { width: 58%; background: var(--accent); }
+  .sb-covers { width: 22%; background: #bf5af2; }
+  .sb-data { width: 6%; background: var(--ok); }
+  .storage-legend {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+    color: var(--text-3);
+    font-size: 10.5px;
+  }
+  .storage-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .storage-legend i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+
+  /* 关于 */
+  .about-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 14px;
+  }
+  .about-icon {
+    width: 52px; height: 52px;
+    border-radius: 12px;
+    overflow: hidden;
+    flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+  }
+  .about-icon svg { width: 100%; height: 100%; display: block; }
+  .about-card h4 { margin: 0; font-size: 16px; font-weight: 680; }
+  .about-card p { margin: 2px 0 0; color: var(--text-3); font-size: 11px; }
+  .about-card .about-note {
+    margin-left: auto;
+    color: var(--text-3);
+    font-size: 10.5px;
+    text-align: right;
+    line-height: 1.6;
+  }
+
+  .panel-footnote {
+    padding: 10px 12px;
+    border-radius: 9px;
+    background: var(--control-bg);
+    color: var(--text-3);
+    font-size: 10.5px;
+    line-height: 1.65;
+  }
+  .panel-footnote b { color: var(--text-2); font-weight: 600; }
+
+  .mock-toast {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    transform: translate(-50%, 8px);
+    opacity: 0;
+    pointer-events: none;
+    padding: 7px 13px;
+    border-radius: 9px;
+    background: rgba(28, 28, 30, 0.94);
+    color: #f4f4f6;
+    font-size: 11px;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+    transition: opacity 160ms ease, transform 160ms ease;
+    z-index: 5;
+    white-space: nowrap;
+  }
+  .mock-toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .mock-window { position: relative; }
+
+  /* ---------- 其他方案对比 ---------- */
+  .options-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 16px;
+  }
+  @media (max-width: 1000px) { .options-grid { grid-template-columns: 1fr; } }
+  .option-card {
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .option-card h3 { margin: 0; font-size: 14px; font-weight: 650; }
+  .option-card .option-title-row { gap: 8px; }
+  .option-card .option-letter {
+    background: var(--panel-3);
+    color: var(--text-2);
+    border-color: var(--line);
+  }
+  .option-card p { margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.65; }
+  .option-card p b { color: var(--text); font-weight: 600; }
+  .pros-cons { margin: 0; padding: 0; list-style: none; font-size: 11.5px; line-height: 1.6; }
+  .pros-cons li { display: flex; gap: 6px; color: var(--text-2); margin-top: 4px; }
+  .pros-cons li::before { content: "+"; flex-shrink: 0; font-weight: 700; color: var(--ok); }
+  .pros-cons li.con::before { content: "−"; color: var(--text-3); }
+  .verdict {
+    margin-top: auto;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: var(--panel-2);
+    color: var(--text-2);
+    font-size: 11px;
+    line-height: 1.55;
+  }
+  .verdict b { color: var(--text); font-weight: 600; }
+
+  /* 小 wireframe */
+  .mini-wire {
+    height: 116px;
+    border-radius: 9px;
+    border: 1px solid var(--win-line);
+    background: var(--win-bg);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .mini-titlebar {
+    height: 17px;
+    background: var(--win-titlebar);
+    border-bottom: 1px solid var(--win-line);
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding: 0 6px;
+    flex-shrink: 0;
+  }
+  .mini-titlebar i { width: 4px; height: 4px; border-radius: 50%; background: var(--line-strong); display: block; }
+  .mini-titlebar i:first-child { background: #ff5f57; opacity: 0.8; }
+  .mini-body { flex: 1; display: flex; min-height: 0; }
+  .mini-side {
+    width: 30px;
+    border-right: 1px solid var(--win-line);
+    background: var(--win-sidebar);
+    padding: 5px 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .mini-side i { height: 4px; border-radius: 2px; background: var(--control-bg); display: block; }
+  .mini-side i.on { background: var(--accent); opacity: 0.75; }
+  .mini-main { flex: 1; padding: 7px; min-width: 0; }
+  .mini-line { height: 4px; border-radius: 2px; background: var(--control-bg); margin-bottom: 4px; }
+  .mini-line.w40 { width: 40%; }
+  .mini-line.w70 { width: 70%; }
+  .mini-line.w55 { width: 55%; }
+  .mini-line.accent { background: var(--accent); opacity: 0.8; }
+  .mini-tabs { display: flex; gap: 3px; margin-bottom: 6px; }
+  .mini-tabs i { height: 8px; width: 18px; border-radius: 3px; background: var(--control-bg); display: block; }
+  .mini-tabs i.on { background: var(--accent-soft); border: 1px solid var(--accent-line); }
+  .mini-boxes { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 6px; }
+  .mini-boxes i { height: 22px; border-radius: 4px; background: var(--control-bg); display: block; }
+  .mini-tabbar {
+    display: flex;
+    gap: 6px;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--win-line);
+    background: var(--win-titlebar);
+    flex-shrink: 0;
+  }
+  .mini-tabbar i { width: 22px; height: 6px; border-radius: 3px; background: var(--control-bg); display: block; }
+  .mini-tabbar i.on { background: var(--accent); opacity: 0.8; }
+  .mini-settings-side { width: 36px; border-right: 1px solid var(--win-line); background: var(--win-sidebar); padding: 6px 4px; display: flex; flex-direction: column; gap: 4px; }
+  .mini-settings-side i { height: 8px; border-radius: 3px; background: var(--control-bg); display: block; }
+  .mini-settings-side i.on { background: var(--accent-soft); border: 1px solid var(--accent-line); }
+  .mini-modal-stage { position: relative; flex: 1; background: var(--win-content); }
+  .mini-modal-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.28); }
+  .mini-modal {
+    position: absolute;
+    left: 18%; right: 18%; top: 16%; bottom: 16%;
+    border-radius: 5px;
+    background: var(--win-bg);
+    border: 1px solid var(--win-line);
+    padding: 6px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+  }
+
+  /* ---------- 落地路线 ---------- */
+  .roadmap {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  @media (max-width: 900px) { .roadmap { grid-template-columns: 1fr; } }
+  .phase {
+    padding: 16px 18px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--panel);
+  }
+  .phase h3 { margin: 0 0 8px; font-size: 14px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+  .phase ol, .phase ul { margin: 0; padding-left: 18px; color: var(--text-2); font-size: 12px; line-height: 1.8; }
+  .phase b { color: var(--text); font-weight: 600; }
+  .phase code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10.5px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--panel-2);
+  }
+
+  .foot-note {
+    margin-top: 26px;
+    color: var(--text-3);
+    font-size: 11.5px;
+    line-height: 1.7;
+  }
+</style>
+</head>
+<body>
+
+<!-- App 图标 symbol（与 public/logo-e-solid.svg 同一份图形） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <clipPath id="oread-squircle">
+      <rect width="1024" height="1024" rx="224" ry="224" />
+    </clipPath>
+    <symbol id="oread-app-icon" viewBox="0 0 1024 1024">
+      <g transform="translate(100 100) scale(0.8046875)">
+        <g clip-path="url(#oread-squircle)">
+          <rect width="1024" height="1024" fill="#7A2FA8" />
+          <g transform="translate(512 512) scale(1.13) translate(-511 -405)"
+             fill="none" stroke="#FFFFFF" stroke-width="44"
+             stroke-linecap="round" stroke-linejoin="round">
+            <path d="M542 266 Q 400 292 272 308 L 176 450 Q 342 500 506 488 Z" />
+            <path d="M542 266 Q 700 296 846 352 L 804 524 Q 652 552 506 488 Z" />
+          </g>
+        </g>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<header class="page-head">
+  <p class="kicker">OREAD · SETTINGS RESEARCH &amp; SKETCH</p>
+  <h1>设置页：加什么、怎么放</h1>
+  <p class="lead">
+    基于当前仓库已有数据与功能做的一次调研：先列出<b>值得增加的设置项</b>并按 P0 / P1 / P2 排优先级，
+    再比较<b>设置页的四种放法</b>。方案 A 是可交互的界面草图，点顶部标签、开关、滑块都能试。
+  </p>
+</header>
+
+<main class="wrap">
+
+  <!-- 调研结论 -->
+  <section class="research" aria-label="调研结论">
+    <article class="research-card">
+      <span class="rc-tag">HIG · 原则</span>
+      <h3>设置页只放低频的全局选项</h3>
+      <p>字号、行距这类高频调整留在阅读页排版胶囊里；设置页管「全局默认」，不抢任务内控件。</p>
+    </article>
+    <article class="research-card">
+      <span class="rc-tag">HIG · 交互</span>
+      <h3>即时生效，没有保存 / 取消</h3>
+      <p>改一个值就立即写入并生效；默认值最优，选项尽量少，能自动判断的不问用户。</p>
+    </article>
+    <article class="research-card">
+      <span class="rc-tag">HIG · 外观</span>
+      <h3>跟随系统，不复制系统设置</h3>
+      <p>明暗外观由 <code>prefers-color-scheme</code> 决定，设置页只展示「跟随系统」，不提供主题切换。</p>
+    </article>
+    <article class="research-card">
+      <span class="rc-tag">macOS · 入口</span>
+      <h3>⌘, 打开设置，App 菜单有「设置…」</h3>
+      <p>侧栏底部入口继续保留；补上 App 菜单项与快捷键，符合 macOS 用户的第一反应。</p>
+    </article>
+  </section>
+
+  <!-- 一、设置项与优先级 -->
+  <div class="section-head" id="priorities">
+    <div>
+      <h2>一、可增加的设置项与优先级</h2>
+    </div>
+    <p>按「现有数据可直接用 → 少量新逻辑 → 需要新模型」排序；S / M / L 是粗估工作量</p>
+  </div>
+
+  <section class="prio-cols">
+    <div class="prio-col p0">
+      <div class="prio-head">
+        <span class="prio-badge p0">P0</span>
+        <strong>现在就能做</strong>
+        <span>已有数据 · 低成本</span>
+      </div>
+      <div class="pitem">
+        <div class="pitem-title"><h4>阅读排版默认值</h4><span class="effort">S</span></div>
+        <p>按语言（中文 / 英文）给字号、行距、页边距、字体、跟随书籍、单页 / 双页设置默认。直接读写现有 <code>oread.typography.v1</code> 与 <code>oread.pageLayout.v1</code>，与阅读页胶囊同源。</p>
+      </div>
+      <div class="pitem">
+        <div class="pitem-title"><h4>书架默认视图</h4><span class="effort">XS</span></div>
+        <p>封面网格 / 列表二选一，写入 <code>oread.libraryView.v1</code>，与书架右上角切换按钮共用。</p>
+      </div>
+      <div class="pitem">
+        <div class="pitem-title"><h4>快捷键一览</h4><span class="effort">XS</span></div>
+        <p>只读对照表：<code>⌘O</code> 导入、<code>⌘\</code> 侧栏、<code>⌘⇧T</code> 目录、<code>Esc</code> 返回书架，以及新增的 <code>⌘,</code> 打开设置。数据来自 <code>core/shortcuts.ts</code> + <code>services/appMenu.ts</code>。</p>
+      </div>
+      <div class="pitem">
+        <div class="pitem-title"><h4>关于 oread</h4><span class="effort">XS</span></div>
+        <p>应用图标、版本号（<code>package.json</code> 0.1.0）、外观「跟随系统」说明、开源许可（Lucide ISC、霞鹜文楷 OFL-1.1）。</p>
+      </div>
+    </div>
+
+    <div class="prio-col">
+      <div class="prio-head">
+        <span class="prio-badge p1">P1</span>
+        <strong>体验与数据安全</strong>
+        <span>需要小逻辑</span>
+      </div>
+      <div class="pitem">
+        <div class="pitem-title"><h4>存储占用与清理</h4><span class="effort">M</span></div>
+        <p><code>navigator.storage.estimate()</code> + 书籍 / 标注 / 统计计数；提供「清除阅读统计」（只清 <code>oread.stats.*</code> 与每日汇总，不动书籍与进度）。</p>
+      </div>
+      <div class="pitem">
+        <div class="pitem-title"><h4>备份与恢复</h4><span class="effort">M–L</span></div>
+        <p>导出 / 导入偏好、进度、标注、统计的 JSON（不含书籍文件本体）；带版本字段与校验，导入前预览。</p>
+      </div>
+      <div class="pitem">
+        <div class="pitem-title"><h4>书架统计卡显示开关</h4><span class="effort">S</span></div>
+        <p>允许收起「本周阅读 / 累计阅读」统计卡，改回简洁的单行继续阅读；新 key <code>oread.libraryStats.v1</code>，默认显示。</p>
+      </div>
+      <div class="pitem">
+        <div class="pitem-title"><h4>书架默认排序</h4><span class="effort">M</span></div>
+        <p>最近导入（现状）/ 最近阅读 / 书名 / 作者；置顶仍始终最前。需要扩展书架排序逻辑。</p>
+      </div>
+    </div>
+
+    <div class="prio-col">
+      <div class="prio-head">
+        <span class="prio-badge p2">P2</span>
+        <strong>再往后</strong>
+        <span>新模型 / 较大工程</span>
+      </div>
+      <div class="pitem">
+        <div class="pitem-title"><h4>自定义快捷键</h4><span class="effort">L</span></div>
+        <p>录制、冲突检测；原生菜单 accelerator 与 JS keydown 双通道都要联动，改动面大。</p>
+      </div>
+      <div class="pitem">
+        <div class="pitem-title"><h4>标注默认色 / 笔样式</h4><span class="effort">S–M</span></div>
+        <p>设置默认高亮颜色与笔样式；选区工具条仍可当次显式选择，不冲突。</p>
+      </div>
+      <div class="pitem">
+        <div class="pitem-title"><h4>每日阅读目标</h4><span class="effort">M</span></div>
+        <p>依赖现有 <code>readingStats</code> 每日数据，增加目标值与进度反馈。</p>
+      </div>
+      <div class="pitem">
+        <div class="pitem-title"><h4>全量备份（含书籍文件）</h4><span class="effort">L</span></div>
+        <p>打包 EPUB / TXT / CBZ 文件本体，需要 Tauri 文件对话框与流式读写，注意体积与内存约束。</p>
+      </div>
+      <div class="pitem">
+        <div class="pitem-title"><h4>自动更新 / 界面语言</h4><span class="effort">L</span></div>
+        <p>接入 Tauri updater 或多语言框架；当前只有简体中文界面，不急。</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="not-doing">
+    <span class="nd-title">明确不做（至少现在）</span>
+    <b>主题切换</b>：跟随系统，按 HIG 与仓库约定不提供应用内明暗开关。
+    <b>「默认展开侧栏」开关</b>：继续记住上次开合状态即可，避免两个偏好打架。
+    <b>把翻页 / 行距快捷操作搬进设置页</b>：高频任务控件留在阅读页排版胶囊。
+    <b>系统级选项</b>：Dock、菜单栏、辅助功能缩放等交给 macOS 系统设置。
+  </div>
+
+  <!-- 二、设计选型 -->
+  <div class="section-head" id="design">
+    <div>
+      <h2>二、设置页怎么设计</h2>
+    </div>
+    <p>四种放法对比；推荐先用 A 落地，需要 ⌘, 独立窗口时再平滑演进到 B</p>
+  </div>
+
+  <!-- 方案 A 大图 -->
+  <section class="option-main" aria-label="方案 A">
+    <div class="option-head">
+      <div>
+        <div class="option-title-row">
+          <span class="option-letter">A</span>
+          <h3>应用内设置页 · 顶部分段 + 分组卡片</h3>
+          <span class="tag accent">推荐 · P0</span>
+        </div>
+        <p class="option-desc">
+          复用现有工作区：点侧栏底部「设置」进入，顶部横向分段切换「阅读 / 书架 / 数据 / 快捷键 / 关于」，
+          下面单列分组卡片，宽度上限约 720px。<b>改动即时生效并自动保存，没有保存 / 取消按钮</b>；
+          P1 / P2 项在草图里以灰色标记占位，先不做功能。
+        </p>
+        <div class="option-meta">
+          <span class="meta-chip">新窗口 <b>不需要</b></span>
+          <span class="meta-chip">IPC <b>0</b></span>
+          <span class="meta-chip">浏览器预览 <b>直接可用</b></span>
+          <span class="meta-chip">复用 <b>App 侧栏 + 内容区</b></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="mock-window" id="mockA">
+      <div class="mock-titlebar">
+        <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+        <span class="mtb-btn active" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 5v14"/></svg>
+        </span>
+        <span class="mtb-btn mtb-plus" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+        </span>
+      </div>
+
+      <div class="mock-workspace">
+        <aside class="mock-sidebar">
+          <div class="mock-brand">
+            <svg class="app-mark" viewBox="0 0 1024 1024" aria-hidden="true"><use href="#oread-app-icon"/></svg>
+            <span class="brand-text">oread</span>
+          </div>
+          <nav class="mock-nav" aria-label="侧栏示意">
+            <div class="mock-nav-item">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M8 7h8M8 11h6"/></svg>
+              <span class="nav-text">书架</span>
+            </div>
+            <div class="mock-nav-item">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/></svg>
+              <span class="nav-text">正在阅读</span>
+            </div>
+            <div class="mock-nav-item">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+              <span class="nav-text">书单</span>
+            </div>
+          </nav>
+          <div class="mock-nav-gap"></div>
+          <div class="mock-nav-item active">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>
+            <span class="nav-text">设置</span>
+          </div>
+        </aside>
+
+        <div class="mock-content">
+          <div class="settings-head">
+            <div>
+              <h2>设置</h2>
+              <p>更改即时生效并自动保存</p>
+            </div>
+            <span class="instant-chip"><i></i>即时生效</span>
+          </div>
+
+          <div class="seg-tabs" role="tablist" aria-label="设置分类">
+            <button type="button" role="tab" aria-selected="true" data-tab="reading">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M8 7h8M8 11h6"/></svg>
+              阅读
+            </button>
+            <button type="button" role="tab" aria-selected="false" data-tab="library">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>
+              书架
+            </button>
+            <button type="button" role="tab" aria-selected="false" data-tab="data">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5.5" rx="7" ry="2.8"/><path d="M5 5.5v6c0 1.55 3.13 2.8 7 2.8s7-1.25 7-2.8v-6"/><path d="M5 11.5v6c0 1.55 3.13 2.8 7 2.8s7-1.25 7-2.8v-6"/></svg>
+              数据
+            </button>
+            <button type="button" role="tab" aria-selected="false" data-tab="shortcuts">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M10.5 10h.01M14 10h.01M17.5 10h.01M8 14h8"/></svg>
+              快捷键
+            </button>
+            <button type="button" role="tab" aria-selected="false" data-tab="about">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5h.01"/></svg>
+              关于
+            </button>
+          </div>
+
+          <!-- 阅读 -->
+          <div class="panel active" role="tabpanel" data-panel="reading">
+            <section class="group">
+              <div class="group-head">
+                <h3>排版语言</h3>
+                <span class="group-hint">中 / 西文各存一组默认值</span>
+              </div>
+              <div class="row">
+                <div class="row-label">
+                  <div class="rl-title">当前编辑 <span class="prio p0">P0</span></div>
+                  <div class="rl-desc">中文默认首行缩进 2em、段距 0.4em；西文不缩进、段距 0.6em</div>
+                </div>
+                <div class="row-control">
+                  <div class="mini-seg" id="langSeg" role="group" aria-label="排版语言">
+                    <button type="button" class="active" data-lang="zh">中文</button>
+                    <button type="button" data-lang="en">English</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="group">
+              <div class="group-head">
+                <h3>全局默认</h3>
+                <span class="group-hint">与阅读页排版胶囊同源</span>
+              </div>
+              <div class="row">
+                <div class="row-label">
+                  <div class="rl-title">跟随书籍排版 <span class="prio p0">P0</span></div>
+                  <div class="rl-desc">打开时由出版社 CSS 决定排版；改动任意项即切换到自定义</div>
+                </div>
+                <div class="row-control">
+                  <label class="switch"><input type="checkbox" id="followBook" checked><i></i></label>
+                </div>
+              </div>
+              <div class="row">
+                <div class="row-label">
+                  <div class="rl-title">字号 <span class="prio p0">P0</span></div>
+                  <div class="rl-desc">7 档：14 / 16 / 18 / 20 / 22 / 26 / 30 px</div>
+                </div>
+                <div class="row-control">
+                  <div class="stepper">
+                    <button type="button" aria-label="减小字号" data-step="fontSize" data-delta="-1">−</button>
+                    <output id="fontSizeOut">18</output>
+                    <button type="button" aria-label="增大字号" data-step="fontSize" data-delta="1">+</button>
+                  </div>
+                </div>
+              </div>
+              <div class="row">
+                <div class="row-label">
+                  <div class="rl-title">行距 <span class="prio p0">P0</span></div>
+                  <div class="rl-desc">1.2 – 2.2，步进 0.05</div>
+                </div>
+                <div class="row-control">
+                  <div class="range-wrap">
+                    <input type="range" id="lineHeight" min="1.2" max="2.2" step="0.05" value="1.6" aria-label="行距">
+                    <output id="lineHeightOut">1.60</output>
+                  </div>
+                </div>
+              </div>
+              <div class="row">
+                <div class="row-label">
+                  <div class="rl-title">页边距 <span class="prio p0">P0</span></div>
+                  <div class="rl-desc">16 – 72 px，步进 4</div>
+                </div>
+                <div class="row-control">
+                  <div class="range-wrap">
+                    <input type="range" id="margin" min="16" max="72" step="4" value="32" aria-label="页边距">
+                    <output id="marginOut">32</output>
+                  </div>
+                </div>
+              </div>
+              <div class="row" style="align-items:flex-start">
+                <div class="row-label">
+                  <div class="rl-title">正文字体 <span class="prio p0">P0</span></div>
+                  <div class="rl-desc">霞鹜文楷随应用离线分发，仅选中时按需加载分片</div>
+                </div>
+                <div class="row-control">
+                  <div class="font-pills" id="fontPills" role="group" aria-label="正文字体">
+                    <button type="button" class="font-pill active" data-font="book">书籍</button>
+                    <button type="button" class="font-pill" data-font="serif">宋体</button>
+                    <button type="button" class="font-pill" data-font="sans">黑体</button>
+                    <button type="button" class="font-pill" data-font="kai">楷体</button>
+                    <button type="button" class="font-pill" data-font="wenkai">霞鹜文楷</button>
+                  </div>
+                </div>
+              </div>
+              <div class="row">
+                <div class="row-label">
+                  <div class="rl-title">分页版式 <span class="prio p0">P0</span></div>
+                  <div class="rl-desc">TXT 滚动模式不适用；单页 / 双页切换按当前 CFI 恢复位置</div>
+                </div>
+                <div class="row-control">
+                  <div class="mini-seg" id="layoutSeg" role="group" aria-label="分页版式">
+                    <button type="button" class="active" data-layout="auto">自动</button>
+                    <button type="button" data-layout="single">单页</button>
+                    <button type="button" data-layout="double">双页</button>
+                  </div>
+                </div>
+              </div>
+              <div class="row">
+                <div class="row-label">
+                  <div class="rl-title">恢复推荐默认 <span class="prio p0">P0</span></div>
+                  <div class="rl-desc">只重置当前语言的这一组排版默认值</div>
+                </div>
+                <div class="row-control">
+                  <button type="button" class="btn subtle" id="resetTypography">恢复默认</button>
+                </div>
+              </div>
+            </section>
+
+            <p class="panel-footnote">
+              <b>为什么不重复造一套控件：</b>阅读页右侧排版胶囊继续作为任务内高频入口；
+              设置页和它读写同一份 <code>oread.typography.v1</code>，改任意一处，两处同步，不需要「保存」。
+            </p>
+          </div>
+
+          <!-- 书架 -->
+          <div class="panel" role="tabpanel" data-panel="library">
+            <section class="group">
+              <div class="group-head">
+                <h3>视图</h3>
+                <span class="group-hint">与书架右上角切换按钮共用偏好</span>
+              </div>
+              <div class="row">
+                <div class="row-label">
+                  <div class="rl-title">默认视图 <span class="prio p0">P0</span></div>
+                  <div class="rl-desc">封面网格适合封面党；列表视图适合书多时快速定位</div>
+                </div>
+                <div class="row-control">
+                  <div class="mini-seg" id="viewSeg" role="group" aria-label="书架默认视图">
+                    <button type="button" class="active" data-view="grid">封面网格</button>
+                    <button type="button" data-view="list">列表</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="group">
+              <div class="group-head">
+                <h3>书架 Bento</h3>
+                <span class="group-hint">规划中</span>
+              </div>
+              <div class="row planned">
+                <div class="row-label">
+                  <div class="rl-title">显示阅读统计卡 <span class="prio p1">P1</span></div>
+                  <div class="rl-desc">关闭后隐藏「本周阅读 / 累计阅读」，只保留继续阅读主卡</div>
+                </div>
+                <div class="row-control">
+                  <label class="switch"><input type="checkbox" checked><i></i></label>
+                </div>
+              </div>
+              <div class="row planned">
+                <div class="row-label">
+                  <div class="rl-title">默认排序 <span class="prio p2">P2</span></div>
+                  <div class="rl-desc">最近导入（现状）/ 最近阅读 / 书名 / 作者；置顶始终最前</div>
+                </div>
+                <div class="row-control">
+                  <div class="mini-seg">
+                    <button type="button" class="active">最近导入</button>
+                    <button type="button">最近阅读</button>
+                    <button type="button">书名</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <p class="panel-footnote">
+              <b>暂不放的设置：</b>侧栏展开状态继续按「上次开合」记住（<code>oread.sidebarOpen</code>），
+              不再增加一个默认状态开关；草稿筛选条件只作临时状态，不持久化。
+            </p>
+          </div>
+
+          <!-- 数据 -->
+          <div class="panel" role="tabpanel" data-panel="data">
+            <section class="group">
+              <div class="group-head">
+                <h3>存储占用</h3>
+                <span class="group-hint">P1 · 用 navigator.storage.estimate()</span>
+              </div>
+              <div class="storage-wrap">
+                <div class="storage-bar" aria-hidden="true">
+                  <i class="sb-books"></i><i class="sb-covers"></i><i class="sb-data"></i>
+                </div>
+                <div class="storage-legend">
+                  <span><i style="background:var(--accent)"></i>书籍文件 18.4 MB</span>
+                  <span><i style="background:#bf5af2"></i>封面 2.1 MB</span>
+                  <span><i style="background:var(--ok)"></i>进度 / 标注 / 统计 48 KB</span>
+                </div>
+              </div>
+              <div class="row">
+                <div class="row-label">
+                  <div class="rl-title">当前书库 <span class="prio p0">只读</span></div>
+                  <div class="rl-desc">12 本书 · 37 条标注 · 4 条书签</div>
+                </div>
+              </div>
+            </section>
+
+            <section class="group">
+              <div class="group-head">
+                <h3>数据操作</h3>
+                <span class="group-hint">规划中 · P1</span>
+              </div>
+              <div class="row planned">
+                <div class="row-label">
+                  <div class="rl-title">导出备份 <span class="prio p1">P1</span></div>
+                  <div class="rl-desc">偏好、进度、标注、统计打包为 JSON；不包含书籍文件本体</div>
+                </div>
+                <div class="row-control">
+                  <button type="button" class="btn" data-demo-toast="草图演示：导出备份（P1 规划）">导出…</button>
+                </div>
+              </div>
+              <div class="row planned">
+                <div class="row-label">
+                  <div class="rl-title">从备份导入 <span class="prio p1">P1</span></div>
+                  <div class="rl-desc">导入前预览将覆盖的条目，可取消</div>
+                </div>
+                <div class="row-control">
+                  <button type="button" class="btn" data-demo-toast="草图演示：从备份导入（P1 规划）">选择文件…</button>
+                </div>
+              </div>
+              <div class="row planned">
+                <div class="row-label">
+                  <div class="rl-title">清除阅读统计 <span class="prio p1">P1</span></div>
+                  <div class="rl-desc">只清空 <code>oread.stats.*</code> 与每日汇总，不影响书籍、进度、标注</div>
+                </div>
+                <div class="row-control">
+                  <button type="button" class="btn danger" data-demo-toast="草图演示：清除阅读统计需要二次确认">清除…</button>
+                </div>
+              </div>
+            </section>
+
+            <p class="panel-footnote">
+              <b>危险操作约定：</b>删除全部数据、清除统计这类不可撤销动作，用明确命名的按钮 + 二次确认；
+              不提供应用内「一键格式化」入口。导入导出后续可走 Tauri 文件对话框，P0 阶段不需要。
+            </p>
+          </div>
+
+          <!-- 快捷键 -->
+          <div class="panel" role="tabpanel" data-panel="shortcuts">
+            <section class="group">
+              <div class="group-head">
+                <h3>键盘快捷键</h3>
+                <span class="group-hint">P0 · 只读一览</span>
+              </div>
+              <table class="kbd-table" aria-label="快捷键列表">
+                <tbody>
+                  <tr>
+                    <td>导入书籍</td>
+                    <td><span class="kbd">⌘</span><span class="kbd">O</span></td>
+                  </tr>
+                  <tr>
+                    <td>显示 / 隐藏侧边栏</td>
+                    <td><span class="kbd">⌘</span><span class="kbd">\</span></td>
+                  </tr>
+                  <tr>
+                    <td>目录（阅读页）</td>
+                    <td><span class="kbd">⌘</span><span class="kbd">⇧</span><span class="kbd">T</span></td>
+                  </tr>
+                  <tr>
+                    <td>返回书架</td>
+                    <td><span class="kbd">Esc</span></td>
+                  </tr>
+                  <tr>
+                    <td>打开设置 <span class="prio p0">新增</span></td>
+                    <td><span class="kbd">⌘</span><span class="kbd">,</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+            <p class="panel-footnote">
+              <b>落地动作：</b>在 <code>services/appMenu.ts</code> 的应用子菜单加「设置…」，accelerator 为 <code>CmdOrCtrl+,</code>，
+              点击切到 <code>active = 'settings'</code>；<code>App.tsx</code> 的 JS 兜底同步支持 <code>⌘,</code> 并经 <code>runShortcutOnce</code> 去重。
+              自定义快捷键是 P2，不在这期承诺。
+            </p>
+          </div>
+
+          <!-- 关于 -->
+          <div class="panel" role="tabpanel" data-panel="about">
+            <section class="group">
+              <div class="about-card">
+                <div class="about-icon">
+                  <svg viewBox="0 0 1024 1024" aria-hidden="true"><use href="#oread-app-icon"/></svg>
+                </div>
+                <div>
+                  <h4>oread</h4>
+                  <p>版本 0.1.0 · macOS 桌面阅读器</p>
+                </div>
+                <div class="about-note">
+                  本地优先<br>书籍与进度都留在本机
+                </div>
+              </div>
+            </section>
+
+            <section class="group">
+              <div class="group-head"><h3>说明</h3></div>
+              <div class="row">
+                <div class="row-label">
+                  <div class="rl-title">外观</div>
+                  <div class="rl-desc">跟随系统浅色 / 深色外观，不提供应用内主题切换</div>
+                </div>
+                <div class="row-control"><span class="tag">跟随系统</span></div>
+              </div>
+              <div class="row">
+                <div class="row-label">
+                  <div class="rl-title">开源许可</div>
+                  <div class="rl-desc">Lucide 图标（ISC）· 霞鹜文楷屏幕阅读版（OFL-1.1）</div>
+                </div>
+                <div class="row-control"><button type="button" class="btn subtle" data-demo-toast="草图演示：许可全文">查看</button></div>
+              </div>
+              <div class="row planned">
+                <div class="row-label">
+                  <div class="rl-title">检查更新 <span class="prio p2">P2</span></div>
+                  <div class="rl-desc">接入 Tauri updater 后再提供</div>
+                </div>
+                <div class="row-control"><button type="button" class="btn" disabled style="opacity:.5">检查…</button></div>
+              </div>
+            </section>
+
+            <p class="panel-footnote">
+              <b>路径约定：</b>版本号从 <code>package.json</code> 注入（Vite 可读），不要在页面里写死两处；
+              图标复用 <code>/logo-e-solid.svg</code>。
+            </p>
+          </div>
+
+          <div class="mock-toast" id="mockToast" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 方案 B / C / D -->
+  <section class="options-grid" aria-label="其他方案">
+    <article class="option-card">
+      <div>
+        <div class="option-title-row">
+          <span class="option-letter">B</span>
+          <h3>独立设置窗口（原生 Settings）</h3>
+          <span class="tag">P1 演进</span>
+        </div>
+        <p style="margin-top:8px">Tauri 新建 <code style="font-size:10.5px">WebviewWindow</code>，顶部用 macOS 设置窗的工具栏标签（阅读 / 书架 / 数据 / 快捷键 / 关于）；窗口标题随当前标签变化，只保留关闭按钮。</p>
+      </div>
+      <div class="mini-wire" aria-hidden="true">
+        <div class="mini-titlebar"><i></i><i></i><i></i></div>
+        <div class="mini-tabbar"><i class="on"></i><i></i><i></i><i></i><i></i></div>
+        <div class="mini-main">
+          <div class="mini-boxes"><i></i><i></i><i></i><i></i></div>
+        </div>
+      </div>
+      <ul class="pros-cons">
+        <li>最贴合 macOS HIG，可边阅读边调设置</li>
+        <li>⌘, 直接呼出，不占用主窗口</li>
+        <li class="con">需要多窗口 + 跨窗口状态同步（storage 事件 / Tauri event）</li>
+        <li class="con">Rust 侧要管窗口创建与生命周期</li>
+      </ul>
+      <div class="verdict"><b>判断：</b>等设置项多到需要独立窗口（P1 中后段）再做；A 的内容组件可原样搬进去。</div>
+    </article>
+
+    <article class="option-card">
+      <div>
+        <div class="option-title-row">
+          <span class="option-letter">C</span>
+          <h3>双栏分类（System Settings 风）</h3>
+          <span class="tag">P2</span>
+        </div>
+        <p style="margin-top:8px">设置页内部再分一列：左侧图标 + 分类列表，右侧是对应面板；适合分类超过 6–7 个之后。</p>
+      </div>
+      <div class="mini-wire" aria-hidden="true">
+        <div class="mini-titlebar"><i></i><i></i><i></i></div>
+        <div class="mini-body">
+          <div class="mini-settings-side"><i class="on"></i><i></i><i></i><i></i><i></i></div>
+          <div class="mini-main">
+            <div class="mini-line w40 accent"></div>
+            <div class="mini-line w70"></div>
+            <div class="mini-line w55"></div>
+            <div class="mini-boxes"><i></i><i></i></div>
+          </div>
+        </div>
+      </div>
+      <ul class="pros-cons">
+        <li>分类多时定位清晰，接近 macOS 系统设置</li>
+        <li class="con">和 App 自己的侧栏叠成两层侧栏，窄窗口更挤</li>
+        <li class="con">当前只有 5 个分类，用不上</li>
+      </ul>
+      <div class="verdict"><b>判断：</b>不推荐现在做；分类膨胀后的备选。</div>
+    </article>
+
+    <article class="option-card">
+      <div>
+        <div class="option-title-row">
+          <span class="option-letter">D</span>
+          <h3>居中弹出面板（Modal Sheet）</h3>
+          <span class="tag">不推荐</span>
+        </div>
+        <p style="margin-top:8px">在书架上方盖一层遮罩，弹出一块大面板；实现最快，但用户不能边看正文或书架边改。</p>
+      </div>
+      <div class="mini-wire" aria-hidden="true">
+        <div class="mini-titlebar"><i></i><i></i><i></i></div>
+        <div class="mini-body">
+          <div class="mini-side"><i class="on"></i><i></i><i></i><i></i></div>
+          <div class="mini-main" style="position:relative">
+            <div class="mini-modal-backdrop"></div>
+            <div class="mini-modal">
+              <div class="mini-tabs"><i class="on"></i><i></i><i></i></div>
+              <div class="mini-line w70"></div>
+              <div class="mini-line w55"></div>
+              <div class="mini-boxes"><i></i><i></i></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <ul class="pros-cons">
+        <li>实现成本最低，不改路由或窗口</li>
+        <li class="con">模态违背 HIG 对设置「非模态、即时生效」的预期</li>
+        <li class="con">挡住内容，生命周期短，不适合数据管理与关于</li>
+      </ul>
+      <div class="verdict"><b>判断：</b>只适合临时的小偏好面板；不建议作为设置页方案。</div>
+    </article>
+  </section>
+
+  <!-- 三、落地路线 -->
+  <div class="section-head" id="rollout">
+    <div>
+      <h2>三、建议的落地顺序</h2>
+    </div>
+    <p>先把已有偏好收进设置页，再补数据安全，最后才碰快捷键自定义等大件</p>
+  </div>
+
+  <section class="roadmap">
+    <div class="phase">
+      <h3><span class="prio-badge p0">P0</span> 先上第一版</h3>
+      <ul>
+        <li>新增 <code>src/components/Settings/</code>：顶部分段 + 分组卡片；<code>App.tsx</code> 在 <code>active==='settings'</code> 时渲染它</li>
+        <li>阅读页：按 zh / en 读写 <code>typography.ts</code>、<code>pageLayout.ts</code>，增「恢复默认」</li>
+        <li>书架：读 <code>libraryView.ts</code>（<code>loadLibraryView / saveLibraryView</code>）</li>
+        <li>快捷键只读表 + <code>appMenu.ts</code> 增加「设置… ⌘,」；<code>shortcuts.ts</code> 增 <code>settings</code> 动作</li>
+        <li>关于：版本、图标、外观「跟随系统」、许可</li>
+        <li>补 <code>Settings</code> 纯逻辑单测（如语言切换 / 恢复默认）与 <code>AGENTS.md</code> 约定</li>
+      </ul>
+    </div>
+    <div class="phase">
+      <h3><span class="prio-badge p1">P1</span> 补数据安全</h3>
+      <ul>
+        <li>存储占用：<code>navigator.storage.estimate()</code> + 书 / 标注 / 统计计数</li>
+        <li>清除阅读统计：只删 <code>oread.stats.*</code> 与 <code>oread.stats.daily.v1</code></li>
+        <li>备份导出 / 导入：JSON schema + 版本号 + 导入前校验预览</li>
+        <li>可选：统计卡开关、默认排序</li>
+        <li>必要时把设置内容搬进原生独立窗口（方案 B），内容组件不变</li>
+      </ul>
+    </div>
+    <div class="phase">
+      <h3><span class="prio-badge p2">P2</span> 观察需求再做</h3>
+      <ul>
+        <li>自定义快捷键（原生菜单 + JS 双通道联动，ETS 较大）</li>
+        <li>标注默认色 / 笔样式、每日阅读目标</li>
+        <li>全量备份（含书籍文件，流式读写）</li>
+        <li>自动更新、界面语言</li>
+        <li>若分类继续增加，再考虑双栏设置导航（方案 C）</li>
+      </ul>
+    </div>
+  </section>
+
+  <p class="foot-note">
+    说明：本页是设计草图，所有开关、滑块、按钮只改变页面内的展示，不会写入 oread 的真实数据。
+    配色随系统明暗自动切换，和 oread 的阅读页 / 书架保持一致；App 图标与 <code>public/logo-e-solid.svg</code> 同源。
+  </p>
+</main>
+
+<script>
+  (() => {
+    /* ---------- 顶部标签切换 ---------- */
+    const tabs = [...document.querySelectorAll('.seg-tabs button')]
+    const panels = [...document.querySelectorAll('.panel')]
+    function selectTab(id) {
+      tabs.forEach(btn => btn.setAttribute('aria-selected', String(btn.dataset.tab === id)))
+      panels.forEach(panel => panel.classList.toggle('active', panel.dataset.panel === id))
+    }
+    tabs.forEach(btn => btn.addEventListener('click', () => selectTab(btn.dataset.tab)))
+
+    /* ---------- 演示 toast ---------- */
+    const toast = document.getElementById('mockToast')
+    let toastTimer
+    function showToast(text) {
+      toast.textContent = text
+      toast.classList.add('show')
+      window.clearTimeout(toastTimer)
+      toastTimer = window.setTimeout(() => toast.classList.remove('show'), 1900)
+    }
+    document.querySelectorAll('[data-demo-toast]').forEach(btn => {
+      btn.addEventListener('click', () => showToast(btn.dataset.demoToast))
+    })
+
+    /* ---------- 语言默认值（和 core/typography.ts 对齐） ---------- */
+    const FONT_STEPS = [14, 16, 18, 20, 22, 26, 30]
+    const DEFAULTS = {
+      zh: { fontSize: 18, lineHeight: 1.6, margin: 32 },
+      en: { fontSize: 16, lineHeight: 1.45, margin: 32 },
+    }
+    const state = {
+      lang: 'zh',
+      fontSize: 18,
+      lineHeight: 1.6,
+      margin: 32,
+    }
+
+    const fontSizeOut = document.getElementById('fontSizeOut')
+    const lineHeightInput = document.getElementById('lineHeight')
+    const lineHeightOut = document.getElementById('lineHeightOut')
+    const marginInput = document.getElementById('margin')
+    const marginOut = document.getElementById('marginOut')
+    const followBook = document.getElementById('followBook')
+
+    function clamp(n, min, max) { return Math.min(max, Math.max(min, n)) }
+    function round2(n) { return Math.round(n * 100) / 100 }
+
+    function render() {
+      fontSizeOut.textContent = String(state.fontSize)
+      lineHeightInput.value = String(state.lineHeight)
+      lineHeightOut.textContent = state.lineHeight.toFixed(2)
+      marginInput.value = String(state.margin)
+      marginOut.textContent = String(state.margin)
+    }
+
+    function stepFont(delta) {
+      const idx = FONT_STEPS.indexOf(state.fontSize)
+      if (idx >= 0) {
+        const next = Math.min(FONT_STEPS.length - 1, Math.max(0, idx + delta))
+        state.fontSize = FONT_STEPS[next]
+      } else {
+        // 非档位值时，向上/向下找最近的档位
+        if (delta > 0) state.fontSize = FONT_STEPS.find(s => s > state.fontSize) ?? FONT_STEPS[FONT_STEPS.length - 1]
+        else state.fontSize = [...FONT_STEPS].reverse().find(s => s < state.fontSize) ?? FONT_STEPS[0]
+      }
+      render()
+    }
+
+    document.querySelectorAll('[data-step="fontSize"]').forEach(btn => {
+      btn.addEventListener('click', () => stepFont(Number(btn.dataset.delta)))
+    })
+    lineHeightInput.addEventListener('input', () => {
+      state.lineHeight = round2(Number(lineHeightInput.value))
+      lineHeightOut.textContent = state.lineHeight.toFixed(2)
+    })
+    marginInput.addEventListener('input', () => {
+      state.margin = Math.round(Number(marginInput.value))
+      marginOut.textContent = String(state.margin)
+    })
+
+    const langButtons = [...document.querySelectorAll('#langSeg button')]
+    langButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.lang = btn.dataset.lang
+        langButtons.forEach(b => b.classList.toggle('active', b === btn))
+        Object.assign(state, DEFAULTS[state.lang])
+        render()
+        showToast(state.lang === 'zh' ? '已切到中文排版默认值' : '已切到英文排版默认值')
+      })
+    })
+
+    /* ---------- 字体 / 分页 / 默认视图 分段 ---------- */
+    function wirePills(selector, onPick) {
+      const buttons = [...document.querySelectorAll(selector)]
+      buttons.forEach(btn => {
+        btn.addEventListener('click', () => {
+          buttons.forEach(b => b.classList.toggle('active', b === btn))
+          onPick?.(btn)
+        })
+      })
+    }
+    wirePills('#fontPills .font-pill', btn => {
+      const label = btn.textContent.trim()
+      showToast(`正文字体：${label}`)
+    })
+    wirePills('#layoutSeg button', btn => {
+      const label = btn.textContent.trim()
+      showToast(`分页版式：${label}`)
+    })
+    wirePills('#viewSeg button', btn => {
+      const label = btn.textContent.trim()
+      showToast(`书架默认视图：${label}`)
+    })
+
+    followBook.addEventListener('change', () => {
+      showToast(followBook.checked ? '跟随书籍排版：开' : '跟随书籍排版：关')
+    })
+
+    /* ---------- 恢复默认 ---------- */
+    document.getElementById('resetTypography').addEventListener('click', () => {
+      Object.assign(state, DEFAULTS[state.lang])
+      render()
+      followBook.checked = true
+      showToast('已恢复推荐默认排版')
+    })
+
+    render()
+  })()
+</script>
+</body>
+</html>
