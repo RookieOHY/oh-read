@@ -1038,6 +1038,22 @@ export class Paginator extends HTMLElement {
         const resolved = await target
         if (this.#canGoToIndex(resolved.index)) return this.#goTo(resolved)
     }
+    // oread: 重新加载当前章节，让 #beforeRender 重新读取 writing-mode / direction。
+    // 复用当前 iframe 的 blob URL，避免 section.load() 增加 Loader 引用计数。
+    async reload(target) {
+        if (this.#locked || !this.#view) return
+        const resolved = await target
+        if (!this.#canGoToIndex(resolved.index)) return
+        if (resolved.index !== this.#index || !this.#view.document?.URL)
+            return this.#goTo(resolved)
+        const { index, anchor, select } = resolved
+        const src = this.#view.document.URL
+        const onLoad = detail => {
+            if (this.#styles !== undefined) this.setStyles(this.#styles)
+            this.dispatchEvent(new CustomEvent('load', { detail }))
+        }
+        await this.#display(Promise.resolve({ index, src, anchor, select, onLoad }))
+    }
     #scrollPrev(distance) {
         if (!this.#view) return true
         if (this.scrolled) {

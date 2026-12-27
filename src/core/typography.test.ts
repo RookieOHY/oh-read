@@ -19,6 +19,7 @@ import {
   normalizeTypography,
   saveTypography,
   stepFontSize,
+  WRITING_MODE_OPTIONS,
 } from './typography'
 
 /** 内存版 localStorage（Node 自带的全局实现方法集不全，stub 掉更可控） */
@@ -55,6 +56,7 @@ describe('defaultTypography', () => {
     expect(zh.lineHeight).toBe(1.6)
     expect(zh.textIndent).toBe(2)
     expect(zh.paragraphSpacing).toBe(0.4)
+    expect(zh.writingMode).toBe('auto')
   })
 
   it('西文：16px / 1.4 / 不缩进 / 0.6em 段距', () => {
@@ -63,6 +65,7 @@ describe('defaultTypography', () => {
     expect(en.lineHeight).toBe(1.4)
     expect(en.textIndent).toBe(0)
     expect(en.paragraphSpacing).toBe(0.6)
+    expect(en.writingMode).toBe('auto')
   })
 
   it('默认跟随书籍排版（出版社 CSS 优先）', () => {
@@ -103,6 +106,14 @@ describe('normalizeTypography', () => {
     expect(normalizeTypography({ language: 'zh', fontFamily: 'wenkai' }).fontFamily).toBe('wenkai')
     expect(FONT_OPTIONS.some(option => option.value === 'wenkai' && option.label === '霞鹜文楷')).toBe(true)
   })
+
+  it('文字方向只接受自动 / 横排 / 竖排', () => {
+    expect(normalizeTypography({ language: 'zh', writingMode: 'vertical' }).writingMode).toBe('vertical')
+    expect(normalizeTypography({ language: 'zh', writingMode: 'horizontal' }).writingMode).toBe('horizontal')
+    // @ts-expect-error —— 模拟 localStorage 被手改
+    expect(normalizeTypography({ language: 'zh', writingMode: 'sideways' }).writingMode).toBe('auto')
+    expect(WRITING_MODE_OPTIONS.map(option => option.value)).toEqual(['auto', 'horizontal', 'vertical'])
+  })
 })
 
 describe('loadTypography / saveTypography', () => {
@@ -111,11 +122,18 @@ describe('loadTypography / saveTypography', () => {
   })
 
   it('按语言分别记忆，互不覆盖', () => {
-    saveTypography({ ...defaultTypography('zh'), fontSize: 22, followBook: false })
+    saveTypography({
+      ...defaultTypography('zh'),
+      fontSize: 22,
+      writingMode: 'vertical',
+      followBook: false,
+    })
     saveTypography({ ...defaultTypography('en'), fontSize: 14, followBook: false })
 
     expect(loadTypography('zh').fontSize).toBe(22)
+    expect(loadTypography('zh').writingMode).toBe('vertical')
     expect(loadTypography('en').fontSize).toBe(14)
+    expect(loadTypography('en').writingMode).toBe('auto')
   })
 
   it('坏数据不抛错，回落到默认值', () => {

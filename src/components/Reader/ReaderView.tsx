@@ -24,6 +24,7 @@ import {
   normalizeTypography,
   saveTypography,
   type ReaderTypography,
+  type WritingMode,
 } from '../../core/typography'
 import {
   loadPageLayout,
@@ -61,12 +62,52 @@ interface TypographyRenderer {
   getAttribute?: (name: string) => string | null
   setAttribute?: (name: string, value: string) => void
   getBoundingClientRect?: () => DOMRect
+  getContents?: () => Array<{ doc?: Document }>
   render?: () => void
+  reload?: (target: unknown) => Promise<void>
   setStyles?: (styles: string) => void
 }
 
 interface TypographyView {
   renderer?: TypographyRenderer
+  book?: { resolveCFI?: unknown }
+  lastLocation?: {
+    cfi?: string
+    sectionFraction?: number
+    section?: { current?: number }
+  }
+  resolveNavigation?: (target: string) => unknown
+  goTo?: (target: string) => Promise<unknown> | void
+}
+
+interface ReloadLocation {
+  cfi?: string
+  index?: number
+  sectionFraction?: number
+}
+
+/** 当前排版是否应走竖排主轴。显式选择直接给出答案；自动档读取书籍当前计算样式 */
+function isVerticalFlow(renderer: TypographyRenderer, typography: ReaderTypography): boolean {
+  if (typography.writingMode === 'vertical') return true
+  if (typography.writingMode === 'horizontal') return false
+  const doc = renderer.getContents?.()[0]?.doc
+  if (!doc?.body || !doc.defaultView) return false
+  const writingMode = doc.defaultView.getComputedStyle(doc.body).writingMode
+  return writingMode === 'vertical-rl' || writingMode === 'vertical-lr'
+}
+
+/** 重新加载当前章节，让 foliate 重新判断 writing-mode；加载前已经更新过排版样式 */
+function reloadAtLocation(view: TypographyView, location: ReloadLocation): void {
+  // EPUB 优先用 CFI 精确定位；TXT 没有 CFI，用章内比例避免退回全书比例。
+  const resolvedByCfi =
+    location.cfi && view.book?.resolveCFI ? view.resolveNavigation?.(location.cfi) : undefined
+  const resolved =
+    resolvedByCfi ??
+    (typeof location.index === 'number' && typeof location.sectionFraction === 'number'
+      ? { index: location.index, anchor: location.sectionFraction }
+      : undefined)
+  if (resolved && view.renderer?.reload) void view.renderer.reload(resolved)
+  else if (location.cfi) void view.goTo?.(location.cfi)
 }
 
 /**
@@ -87,7 +128,6 @@ function applyTypographyToView(
   if (!renderer) return null
 
   const scrolled = renderer.getAttribute?.('flow') === 'scrolled'
-  const width: number = renderer.getBoundingClientRect?.().width || window.innerWidth
   const key = typographyKey(typography, scrolled, pageLayout)
 
   /** 只在值真的变化时写属性（返回是否写过） */
@@ -101,32 +141,37 @@ function applyTypographyToView(
   // 滚动模式下 foliate 不分栏，这个属性没有副作用。
   const columns = pageLayout === 'single' ? '1' : pageLayout === 'double' ? '2' : 'auto'
   const columnsChanged = setAttr('columns', columns)
+  // 先写样式，再判断主轴：切回「自动」时，当前章节的计算 writing-mode
+  // 必须已经恢复成书籍方向，否则 gap / 双页版心仍会按旧方向计算。
+  applyReaderTheme(renderer, typography, { scrolled })
+  const bounds = renderer.getBoundingClientRect?.()
+  const width = bounds?.width || window.innerWidth
+  const height = bounds?.height || window.innerHeight
+  const flowSize = isVerticalFlow(renderer, typography) ? height : width
 
   if (typography.followBook) {
     // 跟随书籍：把布局属性还原成 foliate 默认值（48px / 7% / 720px）；
     // 双页时版心仍要收窄，否则窄窗口只会分一栏。
-    const reflowed = setAttr('max-inline-size', `${maxInlineForLayout(pageLayout, 720, width)}px`)
+    const reflowed = setAttr('max-inline-size', `${maxInlineForLayout(pageLayout, 720, flowSize)}px`)
     const marginChanged = setAttr('margin', '48px')
     const gapChanged = setAttr('gap', '7%')
-    applyReaderTheme(renderer, typography, { scrolled })
     // max-inline-size 会自己触发重排；只改了栏数/边距时要补一次
     if (!reflowed && (columnsChanged || marginChanged || gapChanged)) renderer.render?.()
     return key
   }
 
-  // 自定义排版：双页时版心不能超过容器宽度的 75%，否则 ceil(宽/版心) 仍是 1
+  // 自定义排版：双页时版心不能超过分页主轴的 75%，否则 ceil(主轴/版心) 仍是 1
   const maxInline = maxInlineForLayout(
     pageLayout,
     maxInlineSize(typography.fontSize, typography.language),
-    width,
+    flowSize,
   )
   // max-inline-size 的 attributeChangedCallback 会自己触发 render；
   // 只有它没变时才需要手动重排（行距/字体/边距都会影响分页）
   const reflowed = setAttr('max-inline-size', `${maxInline}px`)
   setAttr('margin', `${typography.margin}px`)
-  setAttr('gap', `${gapPercent(typography.margin, width)}%`)
+  setAttr('gap', `${gapPercent(typography.margin, flowSize)}%`)
 
-  applyReaderTheme(renderer, typography, { scrolled })
   if (!reflowed) renderer.render?.()
   return key
 }
@@ -179,6 +224,8 @@ export default function ReaderView({
   const pageLayoutRef = useRef(pageLayout)
   /** 已经落到 renderer 上的排版签名，避免重复重新分页 */
   const appliedTypographyRef = useRef<string | null>(null)
+  /** 上一次应用的文字方向：方向变化时要让 foliate 重载章节以重算竖排分页轴 */
+  const lastWritingModeRef = useRef<WritingMode | null>(null)
   /** 排版胶囊里当前展开的设置组（null = 全部收起） */
   const [typeSection, setTypeSection] = useState<TypeSection | null>(null)
   const typeDockRef = useRef<HTMLDivElement>(null)
@@ -341,6 +388,15 @@ export default function ReaderView({
         } else {
           await view.goTo(0)
         }
+        // 首次加载前还读不到「自动」竖排书的方向；章节落盘后补算一次双页主轴。
+        if (
+          nextPageLayout === 'double' &&
+          nextTypography.writingMode === 'auto' &&
+          view.renderer &&
+          isVerticalFlow(view.renderer, nextTypography)
+        ) {
+          appliedTypographyRef.current = applyTypographyToView(view, nextTypography, nextPageLayout)
+        }
         // 取目录：EPUB/CBZ/TXT 的 book 对象都实现了 foliate 的 toc 接口
         if (!cancelled) setToc(view.book?.toc ?? [])
 
@@ -384,11 +440,29 @@ export default function ReaderView({
   useEffect(() => {
     typographyRef.current = typography
     pageLayoutRef.current = pageLayout
+    const previousWritingMode = lastWritingModeRef.current
+    lastWritingModeRef.current = typography.writingMode
     const view = viewRef.current
     if (!view?.renderer) return
     const scrolled = view.renderer.getAttribute?.('flow') === 'scrolled'
     if (appliedTypographyRef.current === typographyKey(typography, scrolled, pageLayout)) return
+    // 先记住切换前的位置：applyTypographyToView 可能先按旧分栏轴渲染一次，
+    // 那一次 relocate 不能作为竖排/横排切换后的恢复位置。
+    const location: ReloadLocation = {
+      cfi: view.lastLocation?.cfi,
+      index: view.lastLocation?.section?.current,
+      sectionFraction: view.lastLocation?.sectionFraction,
+    }
     appliedTypographyRef.current = applyTypographyToView(view, typography, pageLayout)
+    // foliate 在章节 load 时读取一次 writing-mode。显式切换横排/竖排后，
+    // 必须重载当前章节（CFI 不变）才能切换分栏轴；普通字号/字体变更无需重载。
+    if (
+      previousWritingMode !== null &&
+      previousWritingMode !== typography.writingMode &&
+      (location.cfi || location.sectionFraction !== undefined)
+    ) {
+      reloadAtLocation(view, location)
+    }
   }, [typography, pageLayout])
 
   /**

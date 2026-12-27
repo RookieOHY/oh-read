@@ -78,7 +78,23 @@ export function buildReaderCss(
   typography?: ReaderTypography | null,
   options: { scrolled?: boolean } = {},
 ): string {
-  if (!typography || typography.followBook) return READER_CONTENT_CSS
+  const writingModeCss =
+    typography?.writingMode === 'vertical'
+      ? `
+html, body {
+  writing-mode: vertical-rl !important;
+  text-orientation: mixed !important;
+}
+`
+      : typography?.writingMode === 'horizontal'
+        ? `
+html, body {
+  writing-mode: horizontal-tb !important;
+}
+`
+        : ''
+
+  if (!typography || typography.followBook) return `${READER_CONTENT_CSS}${writingModeCss}`
 
   const { fontSize, lineHeight, textIndent, paragraphSpacing, fontFamily } = typography
   const fontRule =
@@ -114,7 +130,7 @@ body, p, li, div, dd, blockquote, td {
 }
 `
 
-  return `${READER_CONTENT_CSS}
+  return `${READER_CONTENT_CSS}${writingModeCss}
 ${fontFaces}${fontRule}
 html {
   font-size: ${fontSize}px !important;

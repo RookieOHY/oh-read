@@ -186,6 +186,7 @@ The layout can be configured by setting the following attributes:
 - `max-block-size`: same as above, but for the size in the block direction.
 - `max-column-count`: integer. The maximum number of columns. Has no effect in scrolled mode, or when the orientation of the renderer element is `portrait` (or, for vertical writing, `landscape`).
 - `columns` (oread extension): `auto`, `1` or `2`. Explicitly overrides the spread count regardless of container orientation (`1` = always single page, `2` = always two-page spread); `auto` or any other value restores the orientation-driven default. Does not re-render by itself — the caller batches it with other layout attributes and calls `render()`.
+- `reload(target)` (oread extension): reloads the current section at a resolved navigation target without calling `section.load()` again, so `writing-mode` / `direction` changes can be detected without increasing the loader reference count.
 
 (Note: there's no JS property API. You must use `.setAttribute()`.)
 

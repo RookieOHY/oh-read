@@ -64,6 +64,9 @@ export type IconName =
   | 'appearance'
   | 'keyboard'
   | 'storage'
+  /** 右键菜单：书籍详情 / 多选 */
+  | 'info'
+  | 'select'
 
 const iconPaths: Record<IconName, ReactNode> = {
   /** 书架：搁板上立着两本书 + 一本斜靠的书 */
@@ -301,6 +304,18 @@ const iconPaths: Record<IconName, ReactNode> = {
     </>
   ),
   /** 单页/双页：Lucide `columns-2` */
+  info: (
+    <>
+      <rect x="3.5" y="3.5" width="17" height="17" rx="3" />
+      <path d="M12 11v5M12 7.5h.01" />
+    </>
+  ),
+  select: (
+    <>
+      <rect x="3.5" y="3.5" width="17" height="17" rx="3" />
+      <path d="m8 12.2 2.6 2.6L16 9.5" />
+    </>
+  ),
   appearance: (
     <>
       <circle cx="12" cy="12" r="8.5" />

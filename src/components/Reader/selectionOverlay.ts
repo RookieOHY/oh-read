@@ -2,7 +2,7 @@
  * 选区高亮自绘
  *
  * 原生 ::selection 会铺满整条行盒（line-height 的上下留白也算在内），
- * 行距调到 1.8 / 2.0 时蓝色块能有两倍字高，选中两个字看起来像一格大色块。
+ * 行距调到 1.8 / 2.0 时紫色块能有两倍字高，选中两个字看起来像一格大色块。
  * 这里把原生高亮设为透明，再按行盒中线自绘一条约 1.16em 高的圆角色块：
  * 行距只影响色块之间的间隔，不再撑高色块本身。
  *
@@ -47,10 +47,10 @@ html.${TIGHT_CLASS} ::-moz-selection { background-color: transparent !important;
 .${RECT_CLASS} {
   position: absolute;
   border-radius: 3px;
-  background: rgba(0, 122, 255, 0.28);
+  background: rgba(122, 47, 168, 0.24);
 }
 @media (prefers-color-scheme: dark) {
-  .${RECT_CLASS} { background: rgba(10, 132, 255, 0.42); }
+  .${RECT_CLASS} { background: rgba(173, 105, 211, 0.42); }
 }
 `
 

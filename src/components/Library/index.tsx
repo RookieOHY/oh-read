@@ -10,7 +10,7 @@
  *
  * 交互：
  * - 左键点击 / Enter / 空格 → 打开书籍（切换到阅读视图）
- * - 长按卡片 → 进入选择模式并选中该书（封面右下角出现蓝色 √）
+ * - 长按卡片 → 进入选择模式并选中该书（封面右下角出现品牌紫 √）
  * - 选择模式下点击卡片 → 切换选中状态
  * - 选择模式下底部浮现胶囊操作条：移出 / 分组 / 置顶（取消置顶）/ 取消
  * - hover 卡片右上角「⋯」→ 书籍信息面板（格式/大小/导入时间/进度等）
@@ -42,6 +42,7 @@ import {
 import {
   bookReadingStatus,
   filterBooksByStatus,
+  isNewBook,
   loadLibraryView,
   saveLibraryView,
   type LibraryFilter,
@@ -292,7 +293,7 @@ function BookCard({
           </button>
         )}
 
-        {/* 选中标记：蓝色圆形 √ 压在封面右下角（对齐 HIG 的多选状态） */}
+        {/* 选中标记：品牌紫圆形 √ 压在封面右下角（对齐 HIG 的多选状态） */}
         {selected && (
           <span className="book-check" aria-hidden="true">
             <Icon name="check" size={14} />
@@ -306,7 +307,10 @@ function BookCard({
        * 未读时第二行留空占位，保证同一行卡片等高。
        */}
       <div className="book-meta">
-        <div className="book-title">{book.title}</div>
+        <div className="book-title-row">
+          <div className="book-title">{book.title}</div>
+          {isNewBook(book) && <span className="book-new-badge">新增</span>}
+        </div>
         <div className="book-progress">{hasProgress ? `${percent}%` : ''}</div>
       </div>
     </div>
@@ -392,6 +396,7 @@ function BookRow({
               </span>
             )}
             <span className="book-row-name" title={book.title}>{book.title}</span>
+            {isNewBook(book) && <span className="book-new-badge">新增</span>}
           </div>
           <div className="book-row-author">{book.author || '未知作者'}</div>
         </div>
@@ -437,6 +442,12 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
   const [view, setView] = useState<LibraryView>(() => loadLibraryView())
   /** 当前筛选 */
   const [filter, setFilter] = useState<LibraryFilter>('all')
+  /** 顶部封面轮播的当前下标（默认 0 = 最近在读 / 第一本） */
+  const [heroIndex, setHeroIndex] = useState(0)
+  /** 轮播拖动状态：记录按下位置，松手时按水平位移切换 */
+  const heroDragRef = useRef<{ x: number } | null>(null)
+  /** 刚完成拖动切换时吞掉紧随其后的 click，避免误开书籍 */
+  const heroSwipedRef = useRef(false)
   /**
    * 进度映射：hash → 全书比例。
    * 用惰性初始化（挂载时读一次）而非 effect——从阅读视图返回书架时
@@ -551,26 +562,24 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
   )
 
   /**
-   * 「继续阅读」选书：
-   *   1. 在读的书里取最后阅读时间最近的一本
-   *   2. 没有在读 → 已读完里最近读过的
-   *   3. 都没有（全部未读）→ 书架第一本
+   * 顶部封面轮播的书单：
+   *   在读（按最近阅读时间倒序）→ 已读完（按最近阅读时间倒序）→ 未读（按导入时间倒序）。
+   * 第一本就是「继续阅读」的默认焦点；没有在读时自然落到已读完 / 第一本未读。
    */
-  const continueBook = useMemo(() => {
-    if (orderedBooks.length === 0) return null
-    const latestRead = (list: BookMetaLite[]) =>
-      [...list].sort(
-        (a, b) => (statsMap[b.hash]?.lastReadAt ?? 0) - (statsMap[a.hash]?.lastReadAt ?? 0),
-      )[0]
-    const reading = orderedBooks.filter(
-      book => bookReadingStatus(progressMap[book.hash]) === 'reading',
-    )
-    if (reading.length > 0) return latestRead(reading)
-    const finished = orderedBooks.filter(
-      book => bookReadingStatus(progressMap[book.hash]) === 'finished',
-    )
-    if (finished.length > 0) return latestRead(finished)
-    return orderedBooks[0]
+  const heroBooks = useMemo(() => {
+    const rank = (book: BookMetaLite) => {
+      const status = bookReadingStatus(progressMap[book.hash])
+      return status === 'reading' ? 0 : status === 'finished' ? 1 : 2
+    }
+    return [...orderedBooks].sort((a, b) => {
+      const ra = rank(a)
+      const rb = rank(b)
+      if (ra !== rb) return ra - rb
+      if (ra < 2) {
+        return (statsMap[b.hash]?.lastReadAt ?? 0) - (statsMap[a.hash]?.lastReadAt ?? 0)
+      }
+      return b.addedAt - a.addedAt
+    })
   }, [orderedBooks, progressMap, statsMap])
 
   const weekly = useMemo(() => weeklyReading(dailyStats), [dailyStats])
@@ -622,18 +631,40 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
     }
   }
 
-  const continuePercent =
-    continueBook && continueBookProgress(progressMap[continueBook.hash]) > 0
-      ? Math.min(100, Math.round((progressMap[continueBook.hash] ?? 0) * 100))
+  const heroIdx = heroBooks.length > 0 ? Math.min(heroIndex, heroBooks.length - 1) : 0
+  const heroBook = heroBooks[heroIdx] ?? null
+  /*
+   * 两侧相邻封面：>=3 本时首尾循环；只有 2 本时不循环 ——
+   * 否则左右两侧会露出同一本书、两个箭头指向同一本，所以到边界时把该侧箭头置灰。
+   */
+  const heroLoops = heroBooks.length >= 3
+  const canHeroPrev = heroBooks.length > 1 && (heroLoops || heroIdx > 0)
+  const canHeroNext = heroBooks.length > 1 && (heroLoops || heroIdx < heroBooks.length - 1)
+  const heroPrev = canHeroPrev
+    ? heroBooks[(heroIdx - 1 + heroBooks.length) % heroBooks.length]
+    : null
+  const heroNext = canHeroNext ? heroBooks[(heroIdx + 1) % heroBooks.length] : null
+  const heroStatus = heroBook ? bookReadingStatus(progressMap[heroBook.hash]) : 'unread'
+  const heroStats = heroBook ? statsMap[heroBook.hash] : undefined
+  const heroPercent =
+    heroBook && continueBookProgress(progressMap[heroBook.hash]) > 0
+      ? Math.min(100, Math.round((progressMap[heroBook.hash] ?? 0) * 100))
       : 0
-  const continueStatus = continueBook
-    ? bookReadingStatus(progressMap[continueBook.hash])
-    : 'unread'
-  const continueStats = continueBook ? statsMap[continueBook.hash] : undefined
-  const continueEyebrow =
-    continueStatus === 'reading' ? '继续阅读' : continueStatus === 'finished' ? '已读完' : '开始阅读'
-  const continueButtonLabel =
-    continueStatus === 'reading' ? '继续阅读' : continueStatus === 'finished' ? '再次阅读' : '开始阅读'
+  const heroEyebrow =
+    heroStatus === 'reading' ? '继续阅读' : heroStatus === 'finished' ? '已读完' : '开始阅读'
+  const heroButtonLabel =
+    heroStatus === 'reading' ? '继续阅读' : heroStatus === 'finished' ? '再次阅读' : '开始阅读'
+
+  const stepHero = (delta: number) => {
+    if (heroBooks.length <= 1) return
+    if (!heroLoops) {
+      const target = heroIdx + delta
+      if (target < 0 || target >= heroBooks.length) return
+      setHeroIndex(target)
+      return
+    }
+    setHeroIndex(() => (heroIdx + delta + heroBooks.length) % heroBooks.length)
+  }
 
   const weekDiff = weekly.totalSeconds - weekly.previousWeekSeconds
   const weeklyCompare =
@@ -699,50 +730,166 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
       {/* 阅读概览：继续阅读 + 本周 / 累计统计（A 方案主结构） */}
       {books.length > 0 && (
         <section className="shelf-bento" aria-label="阅读概览">
-        {continueBook && (
-          <div className={`continue-card${selectionMode ? ' disabled' : ''}`}>
-            <div className="continue-cover-wrap">
-              <BookCover key={continueBook.id} book={continueBook} alt={continueBook.title} />
+        {heroBook && (
+          <div
+            className={`continue-card hero${selectionMode ? ' disabled' : ''}`}
+            role="region"
+            aria-roledescription="carousel"
+            aria-label="继续阅读"
+          >
+            <div
+              className="hero-stage"
+              onPointerDown={e => {
+                if (e.button !== 0) return
+                heroDragRef.current = { x: e.clientX }
+                heroSwipedRef.current = false
+              }}
+              onPointerUp={e => {
+                const start = heroDragRef.current
+                heroDragRef.current = null
+                if (!start) return
+                const dx = e.clientX - start.x
+                if (Math.abs(dx) < 44 || heroBooks.length <= 1) return
+                heroSwipedRef.current = true
+                stepHero(dx < 0 ? 1 : -1)
+              }}
+              onPointerCancel={() => {
+                heroDragRef.current = null
+              }}
+              onKeyDown={e => {
+                if (e.key === 'ArrowLeft') {
+                  e.preventDefault()
+                  stepHero(-1)
+                } else if (e.key === 'ArrowRight') {
+                  e.preventDefault()
+                  stepHero(1)
+                }
+              }}
+            >
+              {heroPrev && (
+                <button
+                  type="button"
+                  className="hero-side prev"
+                  aria-label={`上一本：${heroPrev.title}`}
+                  title={heroPrev.title}
+                  onClick={() => stepHero(-1)}
+                >
+                  <BookCover key={heroPrev.id} book={heroPrev} alt="" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="hero-center"
+                aria-label={`打开《${heroBook.title}》`}
+                disabled={selectionMode}
+                onClick={() => {
+                  if (heroSwipedRef.current) {
+                    heroSwipedRef.current = false
+                    return
+                  }
+                  onOpen(heroBook)
+                }}
+              >
+                <BookCover key={heroBook.id} book={heroBook} alt={heroBook.title} />
+              </button>
+
+              {heroNext && (
+                <button
+                  type="button"
+                  className="hero-side next"
+                  aria-label={`下一本：${heroNext.title}`}
+                  title={heroNext.title}
+                  onClick={() => stepHero(1)}
+                >
+                  <BookCover key={heroNext.id} book={heroNext} alt="" />
+                </button>
+              )}
+
+              {heroBooks.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    className="hero-nav prev"
+                    aria-label="上一本"
+                    disabled={!canHeroPrev}
+                    onClick={() => stepHero(-1)}
+                  >
+                    <Icon name="chevronLeft" size={17} strokeWidth={1.75} />
+                  </button>
+                  <button
+                    type="button"
+                    className="hero-nav next"
+                    aria-label="下一本"
+                    disabled={!canHeroNext}
+                    onClick={() => stepHero(1)}
+                  >
+                    <Icon name="chevron" size={17} strokeWidth={1.75} />
+                  </button>
+                </>
+              )}
             </div>
-            <div className="continue-info">
+
+            {heroBooks.length > 1 && (
+              <div className="hero-dots" role="tablist" aria-label="轮播位置">
+                {heroBooks.length <= 8 ? (
+                  heroBooks.map((book, index) => (
+                    <button
+                      key={book.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={index === heroIdx}
+                      aria-label={`第 ${index + 1} 本：${book.title}`}
+                      className={index === heroIdx ? 'active' : ''}
+                      onClick={() => setHeroIndex(index)}
+                    />
+                  ))
+                ) : (
+                  <span className="hero-counter">
+                    {heroIdx + 1} / {heroBooks.length}
+                  </span>
+                )}
+              </div>
+            )}
+
+            <div className="hero-info">
               <span className="continue-eyebrow">
                 <Icon name="reading" size={13} />
-                {continueEyebrow}
+                {heroEyebrow}
               </span>
-              <h2 className="continue-title" title={continueBook.title}>
-                {continueBook.title}
+              <h2 className="continue-title" title={heroBook.title}>
+                {heroBook.title}
               </h2>
               <div className="continue-meta">
-                {continueBook.author && <span>{continueBook.author}</span>}
-                {continueBook.author && <span className="dot-sep" aria-hidden="true">·</span>}
-                {continueStatus === 'unread' ? (
+                {heroBook.author && <span>{heroBook.author}</span>}
+                {heroBook.author && heroStatus !== 'unread' && heroStats && heroStats.totalSeconds > 0 && (
+                  <span className="dot-sep" aria-hidden="true">·</span>
+                )}
+                {heroStatus === 'unread' ? (
                   <span>尚未开始</span>
                 ) : (
-                  continueStats &&
-                  continueStats.totalSeconds > 0 && (
-                    <>
-                      <span className="dot-sep" aria-hidden="true">·</span>
-                      <span>阅读 {formatReadingTime(continueStats.totalSeconds)}</span>
-                    </>
+                  heroStats &&
+                  heroStats.totalSeconds > 0 && (
+                    <span>阅读 {formatReadingTime(heroStats.totalSeconds)}</span>
                   )
                 )}
               </div>
               <div className="continue-progress">
                 <div className="progress-track continue-track">
-                  <i style={{ width: `${continuePercent}%` }} />
+                  <i style={{ width: `${heroPercent}%` }} />
                 </div>
                 <span className="continue-percent">
-                  {continueStatus === 'unread' ? '0%' : `${formatPercent(progressMap[continueBook.hash])}`}
+                  {heroStatus === 'unread' ? '0%' : formatPercent(progressMap[heroBook.hash])}
                 </span>
               </div>
               <button
                 className="continue-btn"
                 type="button"
                 disabled={selectionMode}
-                onClick={() => onOpen(continueBook)}
+                onClick={() => onOpen(heroBook)}
               >
                 <Icon name="reading" size={15} />
-                <span>{continueButtonLabel}</span>
+                <span>{heroButtonLabel}</span>
               </button>
             </div>
           </div>
@@ -895,25 +1042,45 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
         </div>
       )}
 
-      {/* 右键上下文菜单（macOS 风格：毛玻璃 + 蓝色高亮） */}
+      {/* 右键上下文菜单（macOS 风格：毛玻璃 + 品牌紫高亮） */}
       {menu && (
-        <div className="context-menu" style={{ left: menu.x, top: menu.y }}>
-          <button onClick={() => void showInfo(menu.book)}>书籍信息</button>
+        <div className="context-menu" role="menu" style={{ left: menu.x, top: menu.y }}>
           <button
+            role="menuitem"
+            onClick={() => {
+              const pinned = pinnedIds.includes(menu.book.id)
+              applyPin([menu.book.id], !pinned)
+              setMenu(null)
+            }}
+          >
+            <Icon name={pinnedIds.includes(menu.book.id) ? 'pinOff' : 'pin'} size={15} />
+            <span>{pinnedIds.includes(menu.book.id) ? '取消置顶' : '置顶'}</span>
+          </button>
+          <button role="menuitem" onClick={() => void showInfo(menu.book)}>
+            <Icon name="info" size={15} />
+            <span>书籍详情</span>
+          </button>
+          <button
+            role="menuitem"
             onClick={() => {
               startSelection(menu.book)
               setMenu(null)
             }}
           >
-            选择
+            <Icon name="select" size={15} />
+            <span>多选</span>
           </button>
+          <span className="context-menu-sep" aria-hidden="true" />
           <button
+            role="menuitem"
+            className="danger"
             onClick={() => {
               onDelete(menu.book)
               setMenu(null)
             }}
           >
-            从书架移除
+            <Icon name="trash" size={15} />
+            <span>删除</span>
           </button>
         </div>
       )}

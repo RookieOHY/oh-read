@@ -60,6 +60,16 @@ describe('buildReaderCss', () => {
     expect(css).not.toContain('text-indent')
   })
 
+  it('文字方向是显式布局，跟随书籍排版时也生效', () => {
+    const vertical = buildReaderCss({ ...defaultTypography('zh'), writingMode: 'vertical' })
+    expect(vertical).toContain('writing-mode: vertical-rl !important')
+    expect(vertical).toContain('text-orientation: mixed !important')
+    expect(vertical).not.toContain('text-indent')
+
+    const horizontal = buildReaderCss({ ...defaultTypography('zh'), writingMode: 'horizontal' })
+    expect(horizontal).toContain('writing-mode: horizontal-tb !important')
+  })
+
   it('自定义排版注入字号、行高、缩进、段距与两端对齐', () => {
     const css = buildReaderCss(customTypography())
     expect(css).toContain('font-size: 20px !important')

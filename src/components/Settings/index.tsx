@@ -29,6 +29,7 @@ import {
   MARGIN_STEPS,
   normalizeTypography,
   saveTypography,
+  WRITING_MODE_OPTIONS,
   type ReaderTypography,
   type TypographyLanguage,
 } from '../../core/typography'
@@ -393,14 +394,24 @@ export default function Settings({
                 </div>
               </Field>
 
-              <Field label="分页版式">
-                <Segmented
-                  label="分页版式"
-                  value={pageLayout}
-                  options={PAGE_LAYOUT_OPTIONS}
-                  onChange={changePageLayout}
-                />
-              </Field>
+              <div className="settings-pair">
+                <Field label="分页版式">
+                  <Segmented
+                    label="分页版式"
+                    value={pageLayout}
+                    options={PAGE_LAYOUT_OPTIONS}
+                    onChange={changePageLayout}
+                  />
+                </Field>
+                <Field label="文字方向">
+                  <Segmented
+                    label="文字方向"
+                    value={typography.writingMode}
+                    options={WRITING_MODE_OPTIONS}
+                    onChange={writingMode => updateTypography({ writingMode })}
+                  />
+                </Field>
+              </div>
             </div>
             <div className="settings-card-foot">
               <button type="button" className="settings-btn subtle" onClick={resetTypography}>

@@ -34,6 +34,15 @@ export function saveLibraryView(view: LibraryView): void {
   }
 }
 
+/** 新导入书籍展示「新增」字块的时间窗口（天） */
+export const NEW_BOOK_DAYS = 7
+
+/** 是否为最近新导入的书（按导入时间判断） */
+export function isNewBook(book: { addedAt: number }, now: number = Date.now()): boolean {
+  if (!Number.isFinite(book.addedAt) || book.addedAt <= 0) return false
+  return now - book.addedAt < NEW_BOOK_DAYS * 24 * 60 * 60 * 1000
+}
+
 /** 粗粒度阅读状态：≤0.1% 视为未读，≥99.9% 视为已读完，其余为在读 */
 export function bookReadingStatus(progress?: number): BookReadingStatus {
   if (progress == null || !Number.isFinite(progress) || progress <= 0.001) return 'unread'

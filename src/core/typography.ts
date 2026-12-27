@@ -20,6 +20,9 @@ export type TypographyLanguage = 'zh' | 'en'
 /** 正文正文字体选择（wenkai = 内置霞鹜文楷屏幕阅读版） */
 export type TypographyFont = 'book' | 'serif' | 'sans' | 'kai' | 'wenkai'
 
+/** 文字排布方向：auto = 跟随书籍，其余两项显式覆盖书籍 CSS */
+export type WritingMode = 'auto' | 'horizontal' | 'vertical'
+
 export interface ReaderTypography {
   /** true = 出版社 CSS 说了算（字号/行距/缩进/边距都不注入） */
   followBook: boolean
@@ -31,6 +34,8 @@ export interface ReaderTypography {
   margin: number
   /** 正文字体；book = 跟随书籍 */
   fontFamily: TypographyFont
+  /** 文字方向；auto 不注入覆盖，保留竖排 EPUB 等书籍自带方向 */
+  writingMode: WritingMode
   /** 首行缩进（em）；不提供 UI，随语言默认值走 */
   textIndent: number
   /** 段后距（em）；不提供 UI，随语言默认值走 */
@@ -67,6 +72,13 @@ export const FONT_OPTIONS: { value: TypographyFont; label: string }[] = [
   { value: 'wenkai', label: '霞鹜文楷' },
 ]
 
+/** 文字方向选项（阅读页胶囊与设置页共用） */
+export const WRITING_MODE_OPTIONS: { value: WritingMode; label: string }[] = [
+  { value: 'auto', label: '自动' },
+  { value: 'horizontal', label: '横排' },
+  { value: 'vertical', label: '竖排' },
+]
+
 const STORAGE_KEY = 'oread.typography.v1'
 
 /** 中文：缩进 2em + 0.4em 段距；西文：不缩进 + 0.6em 段距 */
@@ -78,6 +90,7 @@ export function defaultTypography(language: TypographyLanguage): ReaderTypograph
       lineHeight: 1.6,
       margin: 32,
       fontFamily: 'book',
+      writingMode: 'auto',
       textIndent: 2,
       paragraphSpacing: 0.4,
       language,
@@ -89,6 +102,7 @@ export function defaultTypography(language: TypographyLanguage): ReaderTypograph
     lineHeight: 1.4,
     margin: 32,
     fontFamily: 'book',
+    writingMode: 'auto',
     textIndent: 0,
     paragraphSpacing: 0.6,
     language,
@@ -121,6 +135,10 @@ export function normalizeTypography(input: Partial<ReaderTypography>): ReaderTyp
     input.fontFamily === 'book'
       ? input.fontFamily
       : base.fontFamily
+  const writingMode: WritingMode =
+    input.writingMode === 'horizontal' || input.writingMode === 'vertical'
+      ? input.writingMode
+      : 'auto'
 
   return {
     followBook: input.followBook ?? base.followBook,
@@ -134,6 +152,7 @@ export function normalizeTypography(input: Partial<ReaderTypography>): ReaderTyp
       ? snapToStep(Math.round(clamp(input.margin, 0, 144)), MARGIN_STEPS)
       : base.margin,
     fontFamily,
+    writingMode,
     textIndent: isFiniteNumber(input.textIndent)
       ? Math.round(clamp(input.textIndent, -2, 4) * 100) / 100
       : base.textIndent,

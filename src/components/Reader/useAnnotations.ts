@@ -93,6 +93,7 @@ interface ContentEntry {
 interface DrawDetail {
   draw: (func: unknown, options: Record<string, unknown>) => void
   annotation: Annotation
+  doc?: Document
 }
 
 /** show-annotation 事件详情（用户点中了已画好的标注） */
@@ -192,6 +193,16 @@ function drawFuncFor(style: AnnotationStyle | undefined) {
   if (style === 'squiggly') return Overlayer.squiggly
   if (style === 'underline') return Overlayer.underline
   return Overlayer.highlight
+}
+
+/** 直线 / 波浪线的绘制参数：把章节当前 writing-mode 交给 foliate 决定横画还是竖画 */
+export function annotationDrawOptions(
+  style: AnnotationStyle | undefined,
+  color: string,
+  writingMode?: string,
+): Record<string, unknown> {
+  if (style === 'marker' || style == null) return { color }
+  return { color, width: 2, writingMode }
 }
 
 export interface UseAnnotationsOptions {
@@ -458,14 +469,16 @@ export function useAnnotations({ getView, getCurrentLabel }: UseAnnotationsOptio
       hashRef.current = hash
 
       const onDraw = (e: CustomEvent<DrawDetail>) => {
-        const { draw, annotation } = e.detail
+        const { draw, annotation, doc: detailDoc } = e.detail
         if (!annotation) return
         const swatch = getHighlightColor(annotation.color)
         const color = prefersDark() ? swatch.dark : swatch.light
-        const options =
-          annotation.style === 'marker' || annotation.style == null
-            ? { color }
-            : { color, width: 2 }
+        const doc = detailDoc ?? view.renderer?.getContents()[0]?.doc
+        const writingMode =
+          doc?.body && doc.defaultView
+            ? doc.defaultView.getComputedStyle(doc.body).writingMode
+            : undefined
+        const options = annotationDrawOptions(annotation.style, color, writingMode)
         draw(drawFuncFor(annotation.style), options)
       }
 

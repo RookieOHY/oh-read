@@ -3,7 +3,7 @@
  *
  * 胶囊常驻，点击其中一个按钮才展开对应设置，一次只显示一组，
  * 避免整块面板遮住正文。底部还承载两个直接动作：
- * 上一页 / 下一页，以及「跟随书籍排版」开关（蓝色为开）。
+ * 上一页 / 下一页，以及「跟随书籍排版」开关（品牌紫为开）。
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -18,6 +18,7 @@ import {
   FONT_SIZE_STEPS,
   LINE_HEIGHT_STEPS,
   MARGIN_STEPS,
+  WRITING_MODE_OPTIONS,
   type ReaderTypography,
 } from '../../core/typography'
 
@@ -242,9 +243,9 @@ export default function TypographyDock({
         onSectionChange={changeSection}
       >
         <div className="type-pop-head">
-          <span className="type-label">版式</span>
+          <span className="type-label">分页</span>
         </div>
-        <div className="type-seg" role="group" aria-label="单页或双页">
+        <div className="type-seg" role="group" aria-label="分页版式">
           {PAGE_LAYOUT_OPTIONS.map(option => (
             <button
               key={option.value}
@@ -266,6 +267,29 @@ export default function TypographyDock({
               : pageLayout === 'double'
                 ? '始终并排两页'
                 : '窗口够宽才并排两页'}
+        </p>
+        <div className="type-pop-head">
+          <span className="type-label">文字方向</span>
+        </div>
+        <div className="type-seg" role="group" aria-label="文字方向">
+          {WRITING_MODE_OPTIONS.map(option => (
+            <button
+              key={option.value}
+              type="button"
+              className={`type-font ${value.writingMode === option.value ? 'active' : ''}`}
+              aria-pressed={value.writingMode === option.value}
+              onClick={() => onChange({ writingMode: option.value })}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <p className="type-pop-hint">
+          {value.writingMode === 'vertical'
+            ? '中文与日文从右向左竖排'
+            : value.writingMode === 'horizontal'
+              ? '始终从左向右横排'
+              : '跟随书籍自带的文字方向'}
         </p>
       </DockSection>
 

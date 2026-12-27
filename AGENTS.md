@@ -8,13 +8,15 @@
   当前实现见 `src/styles.css` 的 `.selection-action`（`flex-direction: column`）。
 - 阅读页右侧常驻「Aa」排版胶囊（`Reader/TypographyDock.tsx`）：字号 / 间距 / 版式 / 字体四个按钮竖排，点一个才在按钮左侧弹出对应设置，一次只开一组；字号弹层给 `FONT_SIZE_STEPS` 的 7 个预设档位直接点选（不做 A−/A+ 加减步进）；行距（`LINE_HEIGHT_STEPS`）与页边距（`MARGIN_STEPS`）合并进「间距」弹层，各 4 个预设档位按钮，不用连续滑块，旧值在 `normalizeTypography` 里吸附到最近档位。下方分隔线之后是「上一页 / 下一页」和底部的书本图标（「跟随书籍排版」开关，蓝色＝开）。翻页走 `foliate-view.goLeft()/goRight()`，RTL 书由 view 自己换向。静止 3 秒淡出到 35%，指针移入 / 键盘聚焦 / 打开弹层恢复。胶囊与弹出层用 `--menu-solid` 不透明近似色——半透明 + `backdrop-filter` 在 iframe 书页上不会模糊，只会透字。
 - 单页 / 双页（`core/pageLayout.ts`）三档：自动（默认，横屏且够宽才两栏）/ 单页 / 双页，全局记忆、不按书。落点是 renderer 的 `columns` 属性（vendor 对 foliate 的扩展，`auto`/`1`/`2`），双页还会把 `max-inline-size` 压到容器宽度的 75% 以内，否则 `ceil(宽/版心)` 仍是一栏；切换时按当前 CFI 恢复位置。TXT 滚动模式不适用，面板里禁用并提示。优化时不要改回只设 `max-column-count`：它在竖屏容器里不生效。
+- 文字方向（`TypographyDock`「版式」弹层 + 设置页）三档：自动（默认，跟随书籍 CSS）/ 横排 / 竖排，按中 / 西文排版偏好记忆。竖排注入 `writing-mode: vertical-rl`，即使「跟随书籍排版」开启也生效；TXT 滚动模式同样支持。foliate 只在章节 load 时读取 writing-mode，切换方向必须经 `renderer.reload()` 按当前 CFI / 章内比例重载当前章，不能只 `render()`；竖排双页要把版心压到容器**高度**的 75% 以内（横排用宽度），因为 foliate 竖排按高度分页。
 - 选中文字的高亮是**自绘**的（`Reader/selectionOverlay.ts`）：原生 `::selection` 铺满整条行盒，行距调大后色块能有两倍字高；现在把原生高亮设为透明，按行盒中线画一条色块。厚度不用固定的 em 值——用 canvas 的 `actualBoundingBox` 量选中文字的真实墨迹高度 ×1.04（中文方块字只占 em 框约 0.88，固定 1.16em 仍显胖），量不到时退回 1.16em；竖排书收窄宽度。覆盖层直接放进章节 iframe，翻页/缩放/滚动跟着文档走。清掉覆盖层即恢复原生选区，不要改成只改 `::selection` 颜色——高度问题还在。
 - 选中文字工具栏（`.selection-toolbar`）也悬在 iframe 上，底色必须用 `--menu-solid`，不要改回半透明 + `backdrop-filter`。
 - Apple HIG：跟随系统明暗（`prefers-color-scheme`），不提供应用内主题切换。
+- 产品强调色取自 Logo 紫（`--brand: #7a2fa8`）：亮色 `--accent: var(--brand)`，暗色提亮为 `#ad69d3` 以保住对比度。它用于选中态、进度、主按钮、阅读设置开关，以及正文选区、搜索高亮和直线/波浪线的默认紫色；不要把正文或大面积背景染成紫色。
 - App 图标在界面里的常驻位置是**侧边栏顶部**（`App.tsx` 的 `.sidebar-brand`：20px 图标 + `oread` 字标），和导航同列；收起侧栏时随之隐藏。标题栏和书架页标题不再重复放图标。
 - 书架卡片文本区固定两行：书名（单行省略）+ 阅读百分比；**不展示作者**。
-- 书架主视图（`Library/index.tsx`）：顶部阅读概览 Bento（「继续阅读」主卡 + 本周阅读 / 累计阅读统计卡），下方筛选胶囊（全部 / 在读 / 已完成 / 未读）+ 封面网格（默认）或列表视图。视图偏好存 `localStorage` 的 `oread.libraryView.v1`（`core/libraryView.ts`），筛选与状态阈值也在该模块。封面网格用 2:3 封面 + 书名/百分比两行（不再在封面底边重复画进度线）；列表视图每行小封面 + 书名/作者 + 进度条/百分比 + 状态胶囊 + 阅读时长。两种视图共享同一套卡片语义：长按进入选择模式、选中蓝圈 √、hover「⋯」书籍信息、右键菜单、底部选择操作条。继续阅读按「在读最近阅读 → 已读完最近阅读 → 书架第一本」选取；书架统计挂载后异步重读一次，承接从阅读页返回时尚未落盘的时长。
-- 卡片不用 hover × 删除：长按进入选择模式（封面右下角蓝色圆形 √），底部居中胶囊操作条承载「移出 / 分组 / 置顶（取消置顶）/ 取消」。
+- 书架主视图（`Library/index.tsx`）：顶部阅读概览 Bento（「继续阅读」主卡 + 本周阅读 / 累计阅读统计卡），下方筛选胶囊（全部 / 在读 / 已完成 / 未读）+ 封面网格（默认）或列表视图。视图偏好存 `localStorage` 的 `oread.libraryView.v1`（`core/libraryView.ts`），筛选与状态阈值也在该模块。封面网格用 2:3 封面 + 书名/百分比两行（不再在封面底边重复画进度线）；列表视图每行小封面 + 书名/作者 + 进度条/百分比 + 状态胶囊 + 阅读时长。两种视图共享同一套卡片语义：长按进入选择模式、选中蓝圈 √、hover「⋯」书籍信息、右键菜单、底部选择操作条。顶部继续阅读区是可左右切换的封面轮播（在读按最近阅读 → 已读完 → 未读，默认停在第一本；两侧露出相邻封面，支持箭头 / 侧封面 / 横向拖动 / 键盘左右切换）；书架统计挂载后异步重读一次，承接从阅读页返回时尚未落盘的时长。
+- 卡片不用 hover × 删除：长按进入选择模式（封面右下角蓝色圆形 √），底部居中胶囊操作条承载「移出 / 分组 / 置顶（取消置顶）/ 取消」。右键菜单带图标：置顶 / 取消置顶、书籍详情、多选、分隔线、删除（危险色）；7 天内导入的书（`libraryView.ts` 的 `isNewBook`）在书名行右侧显示绿色「新增」字块。
 - 卡片 hover 右上角浮现「⋯」→ 书籍信息模态（`Library/BookInfoModal.tsx`，参考 Readest BookDetailModal）：**纯信息展示**（格式/大小/导入时间/进度/文件名），不放动作按钮；打开/置顶/移出走卡片本身与右键菜单。置顶图钉放封面**左上角**，右上角留给「⋯」；隐藏态的浮现按钮必须 `pointer-events: none`，否则会拦截卡片点击。
 - 标题栏交通灯由原生 `trafficLightPosition` 垂直居中，左侧留白用 `--traffic-gutter`，不要写死像素。
 - **命令的家是原生菜单栏**（`src/services/appMenu.ts`），标题栏只留高频入口：书架＝侧边栏切换 + 添加；阅读视图不渲染 App 标题栏，由 `reader-bar` 顶到窗口上沿承载交通灯。
@@ -24,6 +26,7 @@
 - 自定义 app menu 时**必须保留「编辑」子菜单**（拷贝/粘贴/全选预定义项），否则 WKWebView 里复制/全选会失效。
 - 阅读进度补写放在 `ReaderView` 卸载 cleanup 里，保证任何退出路径（按钮/Esc/菜单）都不丢进度。
 - 阅读页正文跟随系统深色：`core/readerTheme.ts` 把样式注入 foliate 的 `renderer.setStyles()`（样式自带 `@media (prefers-color-scheme: dark)`，每章 load 时调用即可），页边底色用 `foliate-paginator::part(filter)` 兜底。这两处硬编码的 `#1d1d1f` / `#f5f5f7` 必须与 `--bg-window` / `--text-primary` 的暗色值保持一致。
+- 阅读页渲染区（`.reader-stage`）是窗口内缩的圆角书页卡片：外框只作用在 foliate 渲染容器上（圆角、边框、阴影、overflow hidden），不挪动顶栏、交通灯、右侧排版胶囊或翻页按钮的位置。
 - App 图标源文件是 `public/logo-e-solid.svg`（手绘书形的紫底白线版）。改图后跑 `npx tauri icon public/logo-e-solid.svg -o src-tauri/icons`，然后删掉它顺带生成的 `icons/ios`、`icons/android`、`Square*.png`、`StoreLogo.png` —— 本项目只做桌面端，这些是噪音。
 - **换完图标必须强制重编 Rust 侧**：dev 模式的 Dock 图标是 Tauri 从 `generate_context!` 内嵌的 PNG 在运行时设的，而 cargo 不把 `icons/*` 当源文件（只改图标时 `tauri dev` 不会重编，Dock 一直是旧图）。做法：`touch src-tauri/src/lib.rs`（或改任意 .rs）后重启 `npm run tauri dev`，或直接 `cd src-tauri && cargo build`。注意别只看二进制体积判断有没有更新——Mach-O 段对齐会把几 KB 的差异吸收掉。
 

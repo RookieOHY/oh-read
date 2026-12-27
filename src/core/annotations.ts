@@ -71,7 +71,7 @@ export const HIGHLIGHT_COLORS: readonly HighlightColor[] = [
   { id: 'green', label: '绿色', light: '#34C759', dark: '#30D158' },
   { id: 'blue', label: '蓝色', light: '#007AFF', dark: '#0A84FF' },
   { id: 'pink', label: '粉色', light: '#FF2D55', dark: '#FF375F' },
-  { id: 'purple', label: '紫色', light: '#AF52DE', dark: '#BF5AF2' },
+  { id: 'purple', label: '紫色', light: '#7A2FA8', dark: '#AD69D3' },
   { id: 'red', label: '红色', light: '#FF3B30', dark: '#FF453A' },
 ]
 
@@ -80,9 +80,9 @@ export function getHighlightColor(id: string | null | undefined): HighlightColor
   return HIGHLIGHT_COLORS.find(c => c.id === id) ?? HIGHLIGHT_COLORS[0]
 }
 
-/** 各画笔的默认颜色：马克笔用黄，线条类用蓝（与微信读书同一直觉） */
+/** 各画笔的默认颜色：马克笔用黄，线条类用品牌紫 */
 export function defaultColorForStyle(style: AnnotationStyle): HighlightColorId {
-  return style === 'marker' ? 'yellow' : 'blue'
+  return style === 'marker' ? 'yellow' : 'purple'
 }
 
 /** 建一条新标注（时间戳由这里统一打，调用方不用关心） */

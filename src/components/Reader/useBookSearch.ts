@@ -80,19 +80,23 @@ export function useBookSearch(getView: () => any) {
         const found: SearchGroup[] = []
         let hits = 0
         // 命中高亮：foliate 默认画红色描边框（Overlayer.outline），
-        // 换成蓝色半透明底，跟应用的 accent 一致
+        // 换成品牌紫半透明底，跟应用的 accent 一致
         let draw: unknown
+        let searchColor = '#7a2fa8'
         try {
           // @ts-expect-error —— foliate-js 为无类型纯 JS 库
           const mod = await import('../../vendor/foliate-js/overlayer.js')
           draw = mod.Overlayer?.highlight
+          if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
+            searchColor = '#ad69d3'
+          }
         } catch {
           // 拿不到就用 foliate 的默认画法
         }
         try {
           for await (const chunk of view.search({
             query: q,
-            ...(draw ? { draw, drawOptions: { color: '#0071e3' } } : {}),
+            ...(draw ? { draw, drawOptions: { color: searchColor } } : {}),
           })) {
             // 输入变了 / 面板已卸载：立刻退出，别继续扫全书
             if (!aliveRef.current || run !== runRef.current) return

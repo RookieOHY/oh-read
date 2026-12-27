@@ -47,15 +47,16 @@ export function savePageLayout(layout: PageLayout): void {
  *
  * foliate 的栏数 = min(栏数上限, ceil(宽度 / max-inline-size))，
  * 光把栏数上限改成 2 不够：窗口比 max-inline-size 窄时仍然只分一栏。
- * 把版心压到容器宽度的 75% 以内，ceil 至少为 2，竖屏也能并排两页；
+ * 把版心压到分页主轴尺寸的 75% 以内，ceil 至少为 2，竖屏也能并排两页。
+ * 横排的主轴是容器宽度，竖排（foliate 按高度分页）的主轴是容器高度。
  * 单页/自动不改变版心。
  */
 export function maxInlineForLayout(
   layout: PageLayout,
   maxInline: number,
-  containerWidth: number,
+  containerFlowSize: number,
 ): number {
   if (layout !== 'double') return maxInline
-  const clamped = Math.floor(Math.max(1, containerWidth) * 0.75)
+  const clamped = Math.floor(Math.max(1, containerFlowSize) * 0.75)
   return Math.min(maxInline, Math.max(160, clamped))
 }

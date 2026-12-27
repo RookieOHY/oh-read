@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   bookReadingStatus,
   filterBooksByStatus,
+  isNewBook,
   loadLibraryView,
   normalizeLibraryView,
   saveLibraryView,
@@ -73,5 +74,14 @@ describe('阅读状态与筛选', () => {
       { hash: 'c' },
       { hash: 'd' },
     ])
+  })
+})
+
+describe('isNewBook', () => {
+  it('7 天内导入视为新增，超过或时间戳无效则不是', () => {
+    const now = 1_000_000_000
+    expect(isNewBook({ addedAt: now - 1000 }, now)).toBe(true)
+    expect(isNewBook({ addedAt: now - 8 * 24 * 60 * 60 * 1000 }, now)).toBe(false)
+    expect(isNewBook({ addedAt: 0 }, now)).toBe(false)
   })
 })
