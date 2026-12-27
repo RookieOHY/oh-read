@@ -1269,10 +1269,6 @@ html.tauri .traffic-lights {
   position: relative;
   flex: 0 0 auto;
   height: var(--shelf-row-height);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding-bottom: 28px;
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
@@ -1280,19 +1276,10 @@ html.tauri .traffic-lights {
 }
 
 .shelf-spine-frame {
-  position: relative;
-  flex: 0 0 auto;
+  position: absolute;
+  bottom: 28px;
   transform-origin: center bottom;
   transition: transform 180ms ease;
-}
-
-/* 横躺的书沿底边旋转 90°，仍落在同一块木搁板上 */
-.shelf-spine-item.fallen .shelf-spine-frame {
-  position: absolute;
-  left: calc(100% - 2px);
-  bottom: 28px;
-  transform: rotate(-90deg);
-  transform-origin: left bottom;
 }
 
 .shelf-spine {

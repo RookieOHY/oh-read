@@ -15,6 +15,15 @@ export interface SpinePose {
   gap: number
 }
 
+export interface SpineFootprint {
+  /** flex 项需要占用的横向宽度，包含倾斜后的全部投影与两侧 3px 留白 */
+  itemWidth: number
+  /** 书脊未旋转框的 left；旋转后仍完全落在 itemWidth 内 */
+  frameLeft: number
+  transformOrigin: 'left bottom' | 'right bottom'
+  rotation: number
+}
+
 export interface SpineContentSource {
   contentLength?: number
   fileSize?: number
@@ -87,4 +96,35 @@ export function spinePose(seed: number): SpinePose {
     return { kind: 'lean-right', angle: 3 + ((mixed >>> 24) % 4), gap }
   }
   return { kind: 'upright', angle: 0, gap }
+}
+
+/** 把姿态换算成不会互相覆盖的横向占位。 */
+export function spineFootprint(geometry: SpineGeometry, pose: SpinePose): SpineFootprint {
+  if (pose.kind === 'fallen') {
+    const itemWidth = geometry.height + 6
+    return {
+      itemWidth,
+      frameLeft: itemWidth - 3,
+      transformOrigin: 'left bottom',
+      rotation: -90,
+    }
+  }
+
+  const radians = Math.abs(pose.angle) * Math.PI / 180
+  const extent = geometry.width * Math.cos(radians) + geometry.height * Math.sin(radians)
+  const itemWidth = Math.ceil(extent) + 6
+  if (pose.angle < 0) {
+    return {
+      itemWidth,
+      frameLeft: itemWidth - 3 - geometry.width,
+      transformOrigin: 'right bottom',
+      rotation: pose.angle,
+    }
+  }
+  return {
+    itemWidth,
+    frameLeft: 3,
+    transformOrigin: 'left bottom',
+    rotation: pose.angle,
+  }
 }

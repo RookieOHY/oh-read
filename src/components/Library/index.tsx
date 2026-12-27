@@ -57,6 +57,7 @@ import {
 import {
   bookSpineSeed,
   resolveContentLength,
+  spineFootprint,
   spineGeometry,
   spinePose,
 } from '../../core/spineGeometry'
@@ -510,6 +511,7 @@ function BookSpine({
 }) {
   const press = useLongPressSelection(selectionMode, () => onLongPress(book))
   const shape = spineShape(book)
+  const footprint = spineFootprint(shape, shape.pose)
   const fallen = shape.pose.kind === 'fallen'
   const fallbackBackground = `linear-gradient(155deg, hsl(${shape.hue} 42% 42%), hsl(${shape.hue} 34% 20%))`
 
@@ -532,7 +534,7 @@ function BookSpine({
       }
       title={selectionMode ? book.title : `${book.title}（长按选择）`}
       style={{
-        width: fallen ? shape.height + 4 : shape.width + 4,
+        width: footprint.itemWidth,
         marginRight: shape.pose.gap,
       }}
       onClick={handleClick}
@@ -553,9 +555,11 @@ function BookSpine({
       <div
         className="shelf-spine-frame"
         style={{
+          left: footprint.frameLeft,
           width: shape.width,
           height: shape.height,
-          transform: fallen || shape.pose.angle === 0 ? undefined : `rotate(${shape.pose.angle}deg)`,
+          transformOrigin: footprint.transformOrigin,
+          transform: `rotate(${footprint.rotation}deg)`,
         }}
       >
         <div className="shelf-spine" style={{ background: fallbackBackground }}>
