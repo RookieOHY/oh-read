@@ -8,7 +8,7 @@
  * 重点验证：按 hash 关联的读写一致性与隔离性。
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest'
 import { loadProgress, saveProgress, clearProgress, loadAllProgress } from './progress'
 
 /** 与 Web Storage API 对齐的内存实现（测试专用） */
@@ -39,6 +39,10 @@ const HASH_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
 
 beforeEach(() => {
   vi.stubGlobal('localStorage', new MemoryStorage())
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 describe('progress（按内容指纹 hash 关联）', () => {
@@ -78,5 +82,56 @@ describe('progress（按内容指纹 hash 关联）', () => {
     expect(all).toHaveLength(2)
     expect(all[0].hash).toBe(HASH_B) // 更新的在前
     expect(all[1].hash).toBe(HASH_A)
+  })
+
+  it('首次读完自动记下 finishedAt；之后回翻保留，未读完不添加', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(5000)
+
+    saveProgress(HASH_A, { index: 9, fraction: 0.99, overall: 0.999, updatedAt: 4000 })
+    expect(loadProgress(HASH_A)?.finishedAt).toBe(5000)
+
+    // 读完后回头翻到一半：bookReadingStatus 会变成在读，但读树的完成印记不能消失
+    saveProgress(HASH_A, { index: 4, fraction: 0.2, overall: 0.4, updatedAt: 6000 })
+    const reread = loadProgress(HASH_A)
+    expect(reread?.overall).toBe(0.4)
+    expect(reread?.finishedAt).toBe(5000)
+
+    saveProgress(HASH_B, { index: 1, fraction: 0.2, overall: 0.2, updatedAt: 7000 })
+    expect(loadProgress(HASH_B)).toEqual({
+      index: 1,
+      fraction: 0.2,
+      overall: 0.2,
+      updatedAt: 7000,
+    })
+
+    vi.useRealTimers()
+  })
+
+  it('显式传入的 finishedAt 原样保留（删除撤销 / 备份恢复场景）', () => {
+    saveProgress(HASH_A, {
+      index: 1,
+      fraction: 1,
+      overall: 0.2,
+      updatedAt: 900,
+      finishedAt: 123,
+    })
+    expect(loadProgress(HASH_A)?.finishedAt).toBe(123)
+  })
+
+  it('非法的 finishedAt 会被清洗，不会污染读树排序', () => {
+    saveProgress(HASH_A, {
+      index: 1,
+      fraction: 0.5,
+      overall: 0.5,
+      updatedAt: 100,
+      finishedAt: Number.NaN,
+    })
+    expect(loadProgress(HASH_A)).toEqual({
+      index: 1,
+      fraction: 0.5,
+      overall: 0.5,
+      updatedAt: 100,
+    })
   })
 })

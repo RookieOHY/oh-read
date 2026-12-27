@@ -95,12 +95,14 @@ describe('applyPreferences', () => {
 
 describe('clearAllStats', () => {
   it('只清 oread.stats.*，保留进度与偏好', () => {
-    recordReading('h1', 60_000, { '2026-01-01': 60_000 }, 1_000_000)
+    recordReading('h1', 60_000, { '2026-01-01': 60_000 }, {}, 1_000_000)
+    localStorage.setItem('oread.stats.hourly.v1', '{"2026-01-01":[1]}')
     localStorage.setItem('oread.progress.h1', '{}')
     localStorage.setItem('oread.typography.v1', '{}')
     clearAllStats()
     expect(loadDailyStats()).toEqual({})
     expect(loadAllStats()).toEqual({})
+    expect(localStorage.getItem('oread.stats.hourly.v1')).toBeNull()
     expect(localStorage.getItem('oread.progress.h1')).toBe('{}')
     expect(localStorage.getItem('oread.typography.v1')).toBe('{}')
   })

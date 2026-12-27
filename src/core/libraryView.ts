@@ -5,6 +5,8 @@
  * 筛选基于 progressMap（hash → 全书比例）派生出在读 / 已读完 / 未读。
  */
 
+import { FINISHED_PROGRESS_THRESHOLD } from './progress'
+
 export type LibraryView = 'grid' | 'list' | 'cards' | 'shelf'
 
 export type LibraryFilter = 'all' | 'reading' | 'finished' | 'unread'
@@ -47,7 +49,7 @@ export function isNewBook(book: { addedAt: number }, now: number = Date.now()): 
 /** 粗粒度阅读状态：≤0.1% 视为未读，≥99.9% 视为已读完，其余为在读 */
 export function bookReadingStatus(progress?: number): BookReadingStatus {
   if (progress == null || !Number.isFinite(progress) || progress <= 0.001) return 'unread'
-  if (progress >= 0.999) return 'finished'
+  if (progress >= FINISHED_PROGRESS_THRESHOLD) return 'finished'
   return 'reading'
 }
 

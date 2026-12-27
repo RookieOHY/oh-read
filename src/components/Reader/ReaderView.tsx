@@ -15,7 +15,10 @@ import type { BookRecord } from '../../core/Book'
 import type { FoliateTocItem } from '../../types/foliate'
 import { detectFormat } from '../../providers/epubMeta'
 import { loadProgress, saveProgress, type ReadingProgress } from '../../core/progress'
+import { recordPageTurn } from '../../core/readingStats'
 import { applyReaderTheme } from '../../core/readerTheme'
+import { loadPageTheme, savePageTheme, type PageTheme } from '../../core/pageTheme'
+import { updateShowthrough } from '../../core/pageShowthrough'
 import {
   detectTypographyLanguage,
   gapPercent,
@@ -123,6 +126,7 @@ function applyTypographyToView(
   view: TypographyView | null | undefined,
   typography: ReaderTypography,
   pageLayout: PageLayout,
+  pageTheme: PageTheme,
 ): string | null {
   const renderer = view?.renderer
   if (!renderer) return null
@@ -143,7 +147,7 @@ function applyTypographyToView(
   const columnsChanged = setAttr('columns', columns)
   // 先写样式，再判断主轴：切回「自动」时，当前章节的计算 writing-mode
   // 必须已经恢复成书籍方向，否则 gap / 双页版心仍会按旧方向计算。
-  applyReaderTheme(renderer, typography, { scrolled })
+  applyReaderTheme(renderer, typography, { scrolled, pageTheme })
   const bounds = renderer.getBoundingClientRect?.()
   const width = bounds?.width || window.innerWidth
   const height = bounds?.height || window.innerHeight
@@ -180,6 +184,8 @@ function applyTypographyToView(
 
 interface Props {
   book: BookRecord
+  /** 打开后要精确定位的 CFI（读树划线跳转）；null = 按上次阅读进度恢复 */
+  initialCfi: string | null
   /** 返回书架（由 App 提供的 closeReader） */
   onBack: () => void
   /** 目录抽屉开关（提升到 App：原生菜单 ⌘⇧T 与这里共用同一状态） */
@@ -191,11 +197,16 @@ interface Props {
 
 export default function ReaderView({
   book,
+  initialCfi,
   onBack,
   tocOpen,
   onTocOpenChange,
   onNotify,
 }: Props) {
+  /** 阅读舞台（纸张主题的纹理与透字层都在它里面） */
+  const stageRef = useRef<HTMLDivElement>(null)
+  /** 纸张主题的透字层容器（在书页 iframe 之下） */
+  const ghostRef = useRef<HTMLDivElement>(null)
   /** foliate-view 元素的挂载容器 */
   const containerRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<any>(null)
@@ -210,7 +221,12 @@ export default function ReaderView({
   /** 进度写入节流：阅读时 relocate 每页都触发，3 秒最多写一次 */
   const lastSaveRef = useRef(0)
   /** 最近一次 relocate 的进度快照（返回书架时补写用，避免节流丢进度） */
-  const lastDetailRef = useRef<{ index: number; fraction: number; overall: number } | null>(null)
+  const lastDetailRef = useRef<{
+    index: number
+    fraction: number
+    overall: number
+    location?: { current: number; total: number }
+  } | null>(null)
   /** 目录数据（book.toc，打开后取一次） */
   const [toc, setToc] = useState<FoliateTocItem[]>([])
   /** 当前章节 href（relocate 的 tocItem.href → 目录高亮） */
@@ -222,6 +238,9 @@ export default function ReaderView({
   /** 分页版式（全局记忆，默认自动） */
   const [pageLayout, setPageLayout] = useState<PageLayout>(() => loadPageLayout())
   const pageLayoutRef = useRef(pageLayout)
+  /** 页主题（全局记忆，默认 default = 保持系统外观） */
+  const [pageTheme, setPageTheme] = useState<PageTheme>(() => loadPageTheme())
+  const pageThemeRef = useRef(pageTheme)
   /** 已经落到 renderer 上的排版签名，避免重复重新分页 */
   const appliedTypographyRef = useRef<string | null>(null)
   /** 上一次应用的文字方向：方向变化时要让 foliate 重载章节以重算竖排分页轴 */
@@ -232,7 +251,8 @@ export default function ReaderView({
   /** 点书页（iframe 内）时收起弹出层；iframe 事件不冒泡到 window，要单独绑 */
   const onDocPointerDown = useCallback(() => setTypeSection(null), [])
   /** 阅读时长统计：书籍打开完成（ready）后才开始计时；返回稳定的活动上报回调 */
-  const noteReadingActivity = useReadingClock(book.hash, ready)
+  const { noteActivity: noteReadingActivity, startedAtRef: readingSessionStartedAtRef } =
+    useReadingClock(book.hash, ready)
 
   /**
    * 全书搜索状态放在这里（不是搜索面板里）：
@@ -262,10 +282,55 @@ export default function ReaderView({
    */
   const escActionRef = useRef<() => void>(() => {})
 
+  /**
+   * 纸张主题的透字层：
+   * 把当前可见页的真实文字镜像成极淡的一层，放在书页 iframe 下面。
+   * 只在非默认页主题且是分页流时生成；TXT 滚动流没有「一页」的概念，跳过。
+   */
+  const showthroughRafRef = useRef<number | null>(null)
+  const showthroughTimerRef = useRef<number | null>(null)
+  const refreshShowthrough = useCallback(() => {
+    const ghost = ghostRef.current
+    const stage = stageRef.current
+    if (!ghost || !stage) return
+    const renderer = viewRef.current?.renderer
+    const scrolled = renderer?.getAttribute?.('flow') === 'scrolled'
+    if (pageThemeRef.current === 'default' || scrolled) {
+      ghost.replaceChildren()
+      return
+    }
+    const doc = renderer?.getContents?.()[0]?.doc as Document | undefined
+    updateShowthrough(ghost, stage, doc ?? null)
+  }, [])
+  const scheduleShowthrough = useCallback(() => {
+    if (typeof requestAnimationFrame === 'undefined') {
+      refreshShowthrough()
+      return
+    }
+    if (showthroughRafRef.current != null) {
+      cancelAnimationFrame(showthroughRafRef.current)
+    }
+    showthroughRafRef.current = requestAnimationFrame(() => {
+      showthroughRafRef.current = null
+      refreshShowthrough()
+      // 字体 / 分页异步稳定后再补一次（例如霞鹜文楷分片加载完成后行框会变化）
+      if (showthroughTimerRef.current != null) {
+        window.clearTimeout(showthroughTimerRef.current)
+      }
+      showthroughTimerRef.current = window.setTimeout(() => {
+        showthroughTimerRef.current = null
+        refreshShowthrough()
+      }, 160)
+    })
+  }, [refreshShowthrough])
+
   // 打开书籍：组件挂载 / 书籍切换时执行
   useEffect(() => {
     let cancelled = false
     let view: any = null
+    /** 上一次 relocate 的全书比例：只把「真的向前移动」算作一次翻页 */
+    let lastCountedOverall: number | null = null
+    const ghostEl = ghostRef.current
     // 翻页键处理：主文档与章节 iframe 文档共用同一个处理器
     //（定义在 effect 作用域，保证 cleanup 可以正确解绑）
     const onKey = (e: KeyboardEvent) => {
@@ -304,7 +369,7 @@ export default function ReaderView({
           if (cancelled) return
           // 翻页 / 滚动停稳都算在阅读（TXT 滚动模式没有翻页键，靠 relocate 上报）
           noteReadingActivity()
-          const { index, fraction, tocItem } = e.detail
+          const { index, fraction, tocItem, location: rawLocation } = e.detail
           // 当前章节 href → 目录高亮（foliate 的 progress 引擎随 relocate 给出）
           if (tocItem?.href) setCurrentHref(tocItem.href)
           // 章节名 → 标注记录（建标注时存下来）
@@ -315,15 +380,38 @@ export default function ReaderView({
           const end = sections[index + 1] ?? 1
           const overall = Math.min(1, start + (end - start) * (fraction ?? 0))
           setPercent(Math.round(overall * 100))
+          const location =
+            rawLocation &&
+            Number.isFinite(rawLocation.current) &&
+            Number.isFinite(rawLocation.total) &&
+            rawLocation.total > 0
+              ? {
+                  current: Math.max(0, Math.floor(rawLocation.current)),
+                  total: Math.max(1, Math.floor(rawLocation.total)),
+                }
+              : undefined
           // 记录最近一次位置快照（返回书架时无条件补写）
-          lastDetailRef.current = { index, fraction: fraction ?? 0, overall }
+          lastDetailRef.current = { index, fraction: fraction ?? 0, overall, location }
+          // 页面变了：把纸张主题的透字层换成新一页的真实文字
+          scheduleShowthrough()
 
           // 节流：3 秒最多落盘一次（用内存时间戳判断，避免高频读 localStorage）；
           // 返回书架时由 handleBack 用快照补写最后一次
           const now = Date.now()
+          // 日票的「本次 / 今日页数」：跳过初次定位；目录大跳转与回翻不计，
+          // 只有阅读位置确实小幅前进才算一页（字号变化停在原处也不会误计）。
+          if (lastCountedOverall === null) {
+            lastCountedOverall = overall
+          } else {
+            const delta = overall - lastCountedOverall
+            if (delta >= 0.0004 && delta <= 0.08) {
+              recordPageTurn(book.hash, readingSessionStartedAtRef.current, now)
+            }
+            lastCountedOverall = overall
+          }
           if (now - lastSaveRef.current > 3000) {
             lastSaveRef.current = now
-            saveProgress(book.hash, { index, fraction, overall, updatedAt: now })
+            saveProgress(book.hash, { index, fraction, overall, updatedAt: now, location })
           }
         })
 
@@ -358,7 +446,16 @@ export default function ReaderView({
         const nextPageLayout = loadPageLayout()
         pageLayoutRef.current = nextPageLayout
         setPageLayout(nextPageLayout)
-        appliedTypographyRef.current = applyTypographyToView(view, nextTypography, nextPageLayout)
+        // 页主题也是全局偏好：打开新书按当前记忆应用
+        const nextPageTheme = loadPageTheme()
+        pageThemeRef.current = nextPageTheme
+        setPageTheme(nextPageTheme)
+        appliedTypographyRef.current = applyTypographyToView(
+          view,
+          nextTypography,
+          nextPageLayout,
+          nextPageTheme,
+        )
 
         // 翻页交互（参考官方 demo reader.js）：
         // 主文档绑定一次；每个章节文档加载完成时（load 事件）同样绑定——
@@ -376,17 +473,35 @@ export default function ReaderView({
           doc?.addEventListener?.('wheel', noteReadingActivity, { passive: true })
           // 深色外观 + 自定义排版：把样式注入本章文档（setStyles 会记住，换章自动复用）
           const scrolled = view.renderer?.getAttribute?.('flow') === 'scrolled'
-          applyReaderTheme(view.renderer, typographyRef.current, { scrolled })
+          applyReaderTheme(view.renderer, typographyRef.current, {
+            scrolled,
+            pageTheme: pageThemeRef.current,
+          })
+          scheduleShowthrough()
+          // 字体（如霞鹜文楷）异步就绪后布局会变，再补一次透字
+          doc?.fonts?.ready?.then?.(() => scheduleShowthrough())
         })
 
-        // 进度恢复：有记录 → 跳到全书比例位置；新书 → 从头
-        // （进度按内容指纹 hash 关联，删除重导也能找回）
-        const saved: ReadingProgress | null = loadProgress(book.hash)
-        if (saved && Number.isFinite(saved.overall)) {
-          await view.goToFraction(saved.overall)
-          setPercent(Math.round(saved.overall * 100))
-        } else {
-          await view.goTo(0)
+        // 定位优先级：读树带来的划线 CFI → 上次阅读进度 → 从头。
+        // 标注的 CFI 可能因文件被替换而失效：goTo 解析失败会返回 undefined，
+        // 这时不报错给用户，静默回退到上次进度，保证书总能打开。
+        const targetCfi = initialCfi?.trim()
+        let located = false
+        if (targetCfi) {
+          const resolved = await view.goTo(targetCfi)
+          located = Boolean(resolved)
+          if (!located) {
+            console.warn(`无法定位到划线位置，改从上次进度打开：${targetCfi}`)
+          }
+        }
+        if (!located) {
+          const saved: ReadingProgress | null = loadProgress(book.hash)
+          if (saved && Number.isFinite(saved.overall)) {
+            await view.goToFraction(saved.overall)
+            setPercent(Math.round(saved.overall * 100))
+          } else {
+            await view.goTo(0)
+          }
         }
         // 首次加载前还读不到「自动」竖排书的方向；章节落盘后补算一次双页主轴。
         if (
@@ -395,8 +510,14 @@ export default function ReaderView({
           view.renderer &&
           isVerticalFlow(view.renderer, nextTypography)
         ) {
-          appliedTypographyRef.current = applyTypographyToView(view, nextTypography, nextPageLayout)
+          appliedTypographyRef.current = applyTypographyToView(
+            view,
+            nextTypography,
+            nextPageLayout,
+            nextPageTheme,
+          )
         }
+        scheduleShowthrough()
         // 取目录：EPUB/CBZ/TXT 的 book 对象都实现了 foliate 的 toc 接口
         if (!cancelled) setToc(view.book?.toc ?? [])
 
@@ -415,6 +536,15 @@ export default function ReaderView({
     // 卸载：解绑按键、销毁渲染器并移除 DOM 元素，避免内存驻留（内存优先约束）
     return () => {
       cancelled = true
+      if (showthroughRafRef.current != null) {
+        cancelAnimationFrame(showthroughRafRef.current)
+        showthroughRafRef.current = null
+      }
+      if (showthroughTimerRef.current != null) {
+        window.clearTimeout(showthroughTimerRef.current)
+        showthroughTimerRef.current = null
+      }
+      ghostEl?.replaceChildren()
       window.removeEventListener('keydown', onKey)
       // 标注先摘：之后章节再发事件也不会往已卸载的状态里写
       detachAnnotations()
@@ -427,6 +557,7 @@ export default function ReaderView({
           fraction: snapshot.fraction,
           overall: snapshot.overall,
           updatedAt: Date.now(),
+          location: snapshot.location,
         })
       }
       // 释放渲染器 + book 自己的缓存（顺序与兜错见 core/readerRelease）：
@@ -434,7 +565,16 @@ export default function ReaderView({
       releaseReader(view)
       viewRef.current = null
     }
-  }, [book.id, attachAnnotations, detachAnnotations, onDocPointerDown, noteReadingActivity])
+  }, [
+    book.id,
+    initialCfi,
+    attachAnnotations,
+    detachAnnotations,
+    onDocPointerDown,
+    noteReadingActivity,
+    readingSessionStartedAtRef,
+    scheduleShowthrough,
+  ])
 
   /** 排版/版式变化：落到 renderer 上；签名相同则跳过（打开书时已同步应用过一次） */
   useEffect(() => {
@@ -453,7 +593,12 @@ export default function ReaderView({
       index: view.lastLocation?.section?.current,
       sectionFraction: view.lastLocation?.sectionFraction,
     }
-    appliedTypographyRef.current = applyTypographyToView(view, typography, pageLayout)
+    appliedTypographyRef.current = applyTypographyToView(
+      view,
+      typography,
+      pageLayout,
+      pageThemeRef.current,
+    )
     // foliate 在章节 load 时读取一次 writing-mode。显式切换横排/竖排后，
     // 必须重载当前章节（CFI 不变）才能切换分栏轴；普通字号/字体变更无需重载。
     if (
@@ -463,7 +608,8 @@ export default function ReaderView({
     ) {
       reloadAtLocation(view, location)
     }
-  }, [typography, pageLayout])
+    scheduleShowthrough()
+  }, [typography, pageLayout, scheduleShowthrough])
 
   /**
    * 页边距是 px，落到 foliate 的 gap 却是百分比：窗口变宽后留白会跟着放大。
@@ -482,7 +628,9 @@ export default function ReaderView({
           view,
           typographyRef.current,
           pageLayoutRef.current,
+          pageThemeRef.current,
         )
+        scheduleShowthrough()
       }, 150)
     }
     window.addEventListener('resize', onResize)
@@ -490,7 +638,7 @@ export default function ReaderView({
       window.clearTimeout(timer)
       window.removeEventListener('resize', onResize)
     }
-  }, [typography.followBook, pageLayout])
+  }, [typography.followBook, pageLayout, scheduleShowthrough])
 
   /**
    * 面板里的任何改动都视为「改用自己的排版」并立即持久化；
@@ -521,9 +669,38 @@ export default function ReaderView({
     const view = viewRef.current
     if (!view?.renderer) return
     const cfi = view.lastLocation?.cfi as string | undefined
-    appliedTypographyRef.current = applyTypographyToView(view, typographyRef.current, next)
+    appliedTypographyRef.current = applyTypographyToView(
+      view,
+      typographyRef.current,
+      next,
+      pageThemeRef.current,
+    )
     if (cfi) view.goTo(cfi)
-  }, [])
+    scheduleShowthrough()
+  }, [scheduleShowthrough])
+
+  /**
+   * 页主题：全局偏好，独立于「跟随书籍」与排版。
+   * 只改纸面颜色/纹理/透字层，不影响字号与分页，不触发重新分页；
+   * 直接把新样式交给 renderer.setStyles 并刷新透字层。
+   */
+  const updatePageTheme = useCallback(
+    (next: PageTheme) => {
+      pageThemeRef.current = next
+      setPageTheme(next)
+      savePageTheme(next)
+      const view = viewRef.current
+      if (view?.renderer) {
+        const scrolled = view.renderer.getAttribute?.('flow') === 'scrolled'
+        applyReaderTheme(view.renderer, typographyRef.current, {
+          scrolled,
+          pageTheme: next,
+        })
+      }
+      scheduleShowthrough()
+    },
+    [scheduleShowthrough],
+  )
 
   /** 翻页按钮（右侧胶囊底部）：方向交给 view，RTL 书它会自己换向 */
   const goPrevPage = useCallback(() => {
@@ -640,7 +817,10 @@ export default function ReaderView({
   const scrollFlow = detectFormat(book.fileName) === 'txt'
 
   return (
-    <div className={`reader ${ready ? 'ready' : ''}`}>
+    <div
+      className={`reader ${ready ? 'ready' : ''}`}
+      data-page-theme={pageTheme === 'default' ? undefined : pageTheme}
+    >
       {/*
        * 顶部工具栏：阅读视图里它顶到窗口上沿（App 标题栏不渲染），
        * 左侧交通灯占位与书架标题栏一致，空白处仍可拖动窗口。
@@ -679,6 +859,8 @@ export default function ReaderView({
           onChange={updateTypography}
           pageLayout={pageLayout}
           onPageLayoutChange={updatePageLayout}
+          pageTheme={pageTheme}
+          onPageThemeChange={updatePageTheme}
           scrollFlow={scrollFlow}
           onPrevPage={goPrevPage}
           onNextPage={goNextPage}
@@ -688,8 +870,15 @@ export default function ReaderView({
         />
       )}
 
-      {/* 书页渲染区：foliate-view 挂载点（tabable，便于焦点管理） */}
-      <div className="reader-stage" ref={containerRef} tabIndex={-1} />
+      {/*
+       * 书页渲染区：foliate-view 挂在 .reader-view 里（tabable，便于焦点管理）。
+       * .reader-ghost 是纸页主题的透字层，垫在书页 iframe 之下；
+       * iframe 背景在这些主题下是透明的，于是纸张纹理与幽灵字都能透上来。
+       */}
+      <div className="reader-stage" ref={stageRef}>
+        <div className="reader-ghost" ref={ghostRef} aria-hidden="true" />
+        <div className="reader-view" ref={containerRef} tabIndex={-1} />
+      </div>
 
       {/* 搜索结果导航：抽屉关掉之后，接着看下一条命中（⌘G / ⇧⌘G 同效） */}
       {search.query.trim() !== '' && (

@@ -3,7 +3,7 @@
  *
  * 结构：
  *   标题栏（原生交通灯 + 侧边栏切换 + 工具按钮）
- *   侧边栏（书架 / 正在阅读 / 书单 / 设置）
+ *   侧边栏（书架 / 正在阅读 / 书单 / 读树 / 随记 / 统计 / 设置）
  *   主内容区（书架网格 或 各页占位）
  *   阅读视图（readingBook 非空时覆盖整个工作区）
  *
@@ -25,7 +25,11 @@ import { removeBook, restoreBooks, type PendingDelete } from './services/deleteS
 import { installAppMenu, type AppMenuHandle } from './services/appMenu'
 import { runShortcutOnce, shortcutFromEvent } from './core/shortcuts'
 import Library from './components/Library'
+import BookLists from './components/BookLists'
+import AddToListModal from './components/BookLists/AddToListModal'
 import Settings, { type SettingsTab } from './components/Settings'
+import Stats from './components/Stats'
+import ReadingTree from './components/ReadingTree'
 import ReaderView from './components/Reader/ReaderView'
 import Toast, { toastDuration, type ToastState } from './components/Toast'
 import { Icon } from './components/Icons'
@@ -34,12 +38,15 @@ const NAV_ITEMS: { id: string; label: string; icon: Parameters<typeof Icon>[0]['
   { id: 'library', label: '书架', icon: 'books' },
   { id: 'reading', label: '正在阅读', icon: 'reading' },
   { id: 'lists', label: '书单', icon: 'lists' },
+  { id: 'tree', label: '读树', icon: 'tree' },
+  { id: 'notes', label: '随记', icon: 'notes' },
+  { id: 'stats', label: '统计', icon: 'stats' },
 ]
 
 /** 非书架页的占位文案 */
 const PLACEHOLDERS: Record<string, { title: string; hint: string }> = {
   reading: { title: '正在阅读', hint: '打开一本书后，它会显示在这里' },
-  lists: { title: '书单', hint: '创建书单来整理你的藏书' },
+  notes: { title: '随记', hint: '阅读时写下的想法会汇总在这里' },
   settings: { title: '设置', hint: '外观、存储与快捷键设置' },
 }
 
@@ -63,6 +70,8 @@ export default function App() {
    * 方案 B（独立原生窗口）的替换点见 core/readerLauncher.ts。
    */
   const [readingBook, setReadingBook] = useState<BookRecord | null>(null)
+  /** 从读树划线进入时要精确定位的 CFI；null = 按上次进度打开 */
+  const [readerCfi, setReaderCfi] = useState<string | null>(null)
   /** 阅读视图的目录抽屉开关（提升到 App：原生菜单 ⌘⇧T 也要能切换它） */
   const [tocOpen, setTocOpen] = useState(false)
   /** 设置页当前分段（原生菜单「键盘快捷键」可直接落到快捷键分段） */
@@ -73,6 +82,8 @@ export default function App() {
    * 数据彻底丢失（内存优先：暂存的是引用，不留副本）。
    */
   const pendingDeleteRef = useRef<PendingDelete[]>([])
+  /** 书架多选「分组」的待加入书籍；非空时显示「添加到书单」弹窗 */
+  const [groupTargets, setGroupTargets] = useState<BookMetaLite[] | null>(null)
   /** 隐藏的文件选择 input */
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -173,16 +184,13 @@ export default function App() {
     })()
   }, [])
 
-  /** 分组动作（分组数据模型尚未落地：先给出明确反馈，不静默失败） */
+  /** 分组动作：打开「添加到书单」弹窗，把选中的书加入已有或新建的书单 */
   const handleGroup = useCallback((targets: BookMetaLite[]) => {
-    setToast({
-      kind: 'info',
-      text: `分组功能开发中（已选 ${targets.length} 本）`,
-    })
+    if (targets.length > 0) setGroupTargets(targets)
   }, [])
 
   /** 点击书籍：取完整记录后进入阅读视图（方案 A 入口；方案 B 见 core/readerLauncher.ts） */
-  const handleOpen = useCallback(async (book: BookMetaLite) => {
+  const handleOpen = useCallback(async (book: BookMetaLite, cfi?: string) => {
     const record = await getBook(book.id)
     if (!record) {
       // 极端场景：书架列表与库不同步（如数据被手动清掉）
@@ -190,12 +198,14 @@ export default function App() {
       setBooks(await listBooks())
       return
     }
+    setReaderCfi(cfi?.trim() || null)
     setReadingBook(record)
   }, [])
 
   /** 退出阅读视图，回到书架（进度补写在 ReaderView 卸载时统一处理） */
   const closeReader = useCallback(() => {
     setReadingBook(null)
+    setReaderCfi(null)
     setTocOpen(false)
   }, [])
 
@@ -204,6 +214,7 @@ export default function App() {
     (tab?: SettingsTab) => {
       if (tab) setSettingsTab(tab)
       setReadingBook(null)
+      setReaderCfi(null)
       setTocOpen(false)
       setActive('settings')
     },
@@ -335,6 +346,7 @@ export default function App() {
       {readingBook ? (
         <ReaderView
           book={readingBook}
+          initialCfi={readerCfi}
           onBack={closeReader}
           tocOpen={tocOpen}
           onTocOpenChange={setTocOpen}
@@ -386,6 +398,7 @@ export default function App() {
                   onOpen={handleOpen}
                   onDelete={handleDelete}
                   onGroup={handleGroup}
+                  onNotify={text => setToast({ kind: 'info', text })}
                 />
               ) : (
                 <div className="empty-state">
@@ -398,6 +411,17 @@ export default function App() {
                   </p>
                 </div>
               )
+            ) : active === 'lists' ? (
+              <BookLists books={books} onOpen={handleOpen} />
+            ) : active === 'tree' ? (
+              <ReadingTree
+                books={books}
+                onOpenBook={handleOpen}
+                onGoLibrary={() => setActive('library')}
+                onNotify={text => setToast({ kind: 'info', text })}
+              />
+            ) : active === 'stats' ? (
+              <Stats />
             ) : active === 'settings' ? (
               <Settings
                 books={books}
@@ -431,6 +455,15 @@ export default function App() {
 
       {/* 底部轻量提示（导入汇总 / 删除撤销，见 Toast 组件） */}
       <Toast toast={toast} onUndo={handleUndoDelete} />
+
+      {/* 书架多选「分组」→ 添加到书单弹窗 */}
+      {groupTargets && (
+        <AddToListModal
+          bookIds={groupTargets.map(book => book.id)}
+          onClose={() => setGroupTargets(null)}
+          onDone={text => setToast({ kind: 'info', text })}
+        />
+      )}
     </div>
   )
 }

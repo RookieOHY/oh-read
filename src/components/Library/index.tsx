@@ -13,7 +13,7 @@
  * - 选择模式下点击卡片 → 切换选中状态
  * - 选择模式下底部浮现胶囊操作条：移出 / 分组 / 置顶（取消置顶）/ 取消
  * - hover 卡片右上角「⋯」→ 书籍信息面板（格式/大小/导入时间/进度等）
- * - 右键卡片 → 上下文菜单（书籍信息 / 选择 / 从书架移除）——符合 macOS 习惯
+ * - 右键卡片 → 上下文菜单（置顶 / 书籍详情 / 分享日票 / 多选 / 评星 / 删除）——符合 macOS 习惯
  * - Esc / 点击空白处 / 「取消」→ 退出选择模式
  * - 卡片文本区固定两行：书名（单行省略）+ 进度百分比（阅读视图返回时刷新）
  *
@@ -25,7 +25,7 @@
  */
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { BookMetaLite, BookRecord } from '../../core/Book'
 import { getBook } from '../../core/Storage'
 import { loadAllProgress } from '../../core/progress'
@@ -49,9 +49,17 @@ import {
 } from '../../core/libraryView'
 import { loadPinned, savePinned, sortPinnedFirst } from '../../core/pins'
 import {
+  loadBookReviews,
+  saveBookReviews,
+  STAR_RATINGS,
+  upsertBookReview,
+  type BookReview,
+  type BookReviewMap,
+  type StarRating,
+} from '../../core/bookReviews'
+import {
   buildCoverBackdrop,
   DEFAULT_COVER_PALETTE,
-  extractCoverPalette,
   type CoverPalette,
 } from '../../core/coverPalette'
 import {
@@ -62,7 +70,10 @@ import {
   spinePose,
 } from '../../core/spineGeometry'
 import { Icon } from '../Icons'
+import BookCover from '../BookCover'
 import BookInfoModal from './BookInfoModal'
+import BookReviewModal from './BookReviewModal'
+import BookTicketModal from './BookTicketModal'
 
 interface Props {
   books: BookMetaLite[]
@@ -72,6 +83,8 @@ interface Props {
   onDelete: (book: BookMetaLite) => void
   /** 分组（分组数据模型尚未落地，由 App 给出提示） */
   onGroup: (books: BookMetaLite[]) => void
+  /** 轻量操作提示（保存评分后反馈） */
+  onNotify: (message: string) => void
 }
 
 /** 长按触发时长（毫秒）：短于系统双击间隔，又不会误触 */
@@ -151,73 +164,6 @@ function useLongPressSelection(selectionMode: boolean, onLongPress: () => void) 
     onPointerLeave: cancel,
     consumeSuppressedClick,
   }
-}
-
-/**
- * 封面渲染：负责 cover Blob → object URL 的创建与释放、加载失败回落首字封面。
- * 父级以 book.id 作为 key，切换书籍时组件重建、失败状态自然复位。
- * 封面 URL 直接写到 DOM 节点（而不是经 state 传给 <img src>），
- * 避免 StrictMode 清理阶段 revoke 的旧 URL 被 React 再次提交到 img.src。
- */
-function BookCover({
-  book,
-  alt = '',
-  className = '',
-  onPalette,
-  children,
-}: {
-  book: BookMetaLite
-  alt?: string
-  className?: string
-  onPalette?: (palette: CoverPalette) => void
-  children?: ReactNode
-}) {
-  const imgRef = useRef<HTMLImageElement>(null)
-  /** 当前生效的封面 URL（onError 用它区分"旧 URL 被 revoke"与"真解码失败"） */
-  const currentUrlRef = useRef<string | null>(null)
-  /** 封面解码失败时退回文字封面，避免破图问号 */
-  const [coverFailed, setCoverFailed] = useState(false)
-
-  useEffect(() => {
-    if (!book.cover || !imgRef.current) return
-    const url = URL.createObjectURL(book.cover)
-    currentUrlRef.current = url
-    imgRef.current.src = url
-    // 卸载或封面变化时释放 object URL（内存优先约束：位图不驻留）
-    return () => {
-      URL.revokeObjectURL(url)
-      if (currentUrlRef.current === url) currentUrlRef.current = null
-    }
-  }, [book.cover])
-
-  const initial = book.title.charAt(0).toUpperCase()
-
-  return (
-    <div className={`book-cover${className ? ` ${className}` : ''}`}>
-      {book.cover && !coverFailed ? (
-        <img
-          ref={imgRef}
-          alt={alt}
-          loading="lazy"
-          onLoad={e => {
-            const palette = extractCoverPalette(e.currentTarget)
-            if (palette) onPalette?.(palette)
-          }}
-          onError={() => {
-            // StrictMode 清理阶段 revoke 旧 URL 也会触发 error（此时 src 已换成新 URL），
-            // 忽略这类"过期错误"，只对当前生效 URL 的失败降级。
-            const img = imgRef.current
-            if (!img || (currentUrlRef.current && img.src !== currentUrlRef.current)) return
-            console.warn(`封面加载失败：《${book.title}》，改用文字封面`)
-            setCoverFailed(true)
-          }}
-        />
-      ) : (
-        <div className="book-cover-fallback" aria-hidden="true">{initial}</div>
-      )}
-      {children}
-    </div>
-  )
 }
 
 /** 单本书卡片：负责长按判定 + 封面叠加元素（置顶 / 更多 / 进度线 / 选中） */
@@ -607,6 +553,7 @@ function BookRow({
   book,
   progress,
   stats,
+  review,
   pinned,
   selected,
   selectionMode,
@@ -619,6 +566,8 @@ function BookRow({
   book: BookMetaLite
   progress?: number
   stats?: BookReadingStats
+  /** 已保存的评星；有评分时在书名列右侧显示星星 */
+  review?: BookReview
   pinned: boolean
   selected: boolean
   selectionMode: boolean
@@ -686,6 +635,19 @@ function BookRow({
           <div className="book-row-author">{book.author || '未知作者'}</div>
         </div>
       </div>
+      <div
+        className="book-row-rating"
+        role={review ? 'img' : undefined}
+        aria-label={review ? `已评 ${review.stars} 星` : undefined}
+        title={review ? `已评 ${review.stars} 星` : undefined}
+      >
+        {review &&
+          STAR_RATINGS.map(n => (
+            <span key={n} className={n <= review.stars ? 'on' : undefined}>
+              <Icon name="star" size={13} strokeWidth={1.4} />
+            </span>
+          ))}
+      </div>
       <div className="book-row-progress">
         <div className="progress-track">
           <i style={{ width: `${percent}%` }} />
@@ -716,13 +678,19 @@ function BookRow({
   )
 }
 
-export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
+export default function Library({ books, onOpen, onDelete, onGroup, onNotify }: Props) {
   /** 右键菜单状态：定位坐标 + 目标书籍；null 表示菜单关闭 */
   const [menu, setMenu] = useState<{ x: number; y: number; book: BookMetaLite } | null>(null)
   /** 选中的书籍 id 集合；非空即代表处于选择模式 */
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set())
   /** 置顶的书籍 id 列表（localStorage 持久化） */
   const [pinnedIds, setPinnedIds] = useState<string[]>(() => loadPinned())
+  /** 读完书籍的评分与短评（localStorage 持久化） */
+  const [reviews, setReviews] = useState<BookReviewMap>(() => loadBookReviews())
+  /** 正在评分 / 写评论的书；非空时显示评分弹窗 */
+  const [reviewBook, setReviewBook] = useState<BookMetaLite | null>(null)
+  /** 正在生成日票的书；非空时显示日票弹窗 */
+  const [ticketBook, setTicketBook] = useState<BookMetaLite | null>(null)
   /** 书架展示方式：封面网格 / 列表 / 卡片 / 书架（localStorage 记忆） */
   const [view, setView] = useState<LibraryView>(() => loadLibraryView())
   /** 当前筛选 */
@@ -818,6 +786,32 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
     savePinned(next)
     setPinnedIds(next)
   }, [pinnedIds])
+
+  /** 打开评分弹窗（仅已读完的书会露出入口） */
+  const openReview = useCallback((book: BookMetaLite) => {
+    setMenu(null)
+    setReviewBook(book)
+  }, [])
+
+  /** 打开分享日票弹窗（任意书籍都可用） */
+  const openTicket = useCallback((book: BookMetaLite) => {
+    setMenu(null)
+    setTicketBook(book)
+  }, [])
+
+  /** 提交评分与评论：覆盖保存后关闭弹窗并给出反馈 */
+  const handleSaveReview = useCallback(
+    (stars: StarRating, comment: string) => {
+      if (!reviewBook) return
+      const next = upsertBookReview(reviews, reviewBook.id, stars, comment)
+      saveBookReviews(next)
+      setReviews(next)
+      const title = reviewBook.title
+      setReviewBook(null)
+      onNotify(`已保存《${title}》的 ${stars} 星评分`)
+    },
+    [reviewBook, reviews, onNotify],
+  )
 
   const toggleSelect = useCallback((book: BookMetaLite) => {
     setSelectedIds(prev => {
@@ -1371,6 +1365,7 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
         <div className="book-list">
           <div className="book-list-head">
             <span>书名</span>
+            <span className="book-list-col-rating">评星</span>
             <span>阅读进度</span>
             <span className="book-list-col-status">状态</span>
             <span className="book-list-col-time">阅读时长</span>
@@ -1383,6 +1378,7 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
                 book={book}
                 progress={progressMap[book.hash]}
                 stats={statsMap[book.hash]}
+                review={reviews[book.id]}
                 pinned={pinnedIds.includes(book.id)}
                 selected={selectedIds.has(book.id)}
                 selectionMode={selectionMode}
@@ -1485,6 +1481,10 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
             <Icon name="info" size={15} />
             <span>书籍详情</span>
           </button>
+          <button role="menuitem" onClick={() => openTicket(menu.book)}>
+            <Icon name="ticket" size={15} />
+            <span>分享日票</span>
+          </button>
           <button
             role="menuitem"
             onClick={() => {
@@ -1495,6 +1495,25 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
             <Icon name="select" size={15} />
             <span>多选</span>
           </button>
+          {bookReadingStatus(progressMap[menu.book.hash]) === 'finished' && (
+            <button
+              role="menuitem"
+              className="context-menu-review"
+              onClick={() => openReview(menu.book)}
+            >
+              <Icon name="star" size={15} />
+              <span>评星</span>
+              {reviews[menu.book.id] && (
+                <span
+                  className="context-menu-stars"
+                  aria-label={`已评 ${reviews[menu.book.id].stars} 星`}
+                >
+                  {'★'.repeat(reviews[menu.book.id].stars)}
+                  {'☆'.repeat(5 - reviews[menu.book.id].stars)}
+                </span>
+              )}
+            </button>
+          )}
           <span className="context-menu-sep" aria-hidden="true" />
           <button
             role="menuitem"
@@ -1519,6 +1538,27 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
           progress={progressMap[info.hash]}
           readingSeconds={loadBookStats(info.hash)?.totalSeconds}
           onClose={() => setInfo(null)}
+        />
+      )}
+
+      {/* 读完书籍评分弹窗（右键菜单「评分与评论」触发） */}
+      {reviewBook && (
+        <BookReviewModal
+          key={reviewBook.id}
+          book={reviewBook}
+          existing={reviews[reviewBook.id]}
+          onSave={handleSaveReview}
+          onClose={() => setReviewBook(null)}
+        />
+      )}
+
+      {/* 分享日票弹窗（右键菜单「分享日票」触发；数据在弹窗打开时现读） */}
+      {ticketBook && (
+        <BookTicketModal
+          key={`${ticketBook.id}:${ticketBook.hash}`}
+          book={ticketBook}
+          onClose={() => setTicketBook(null)}
+          onNotify={onNotify}
         />
       )}
     </div>

@@ -13,30 +13,48 @@
  * 可以安全地放进 ReaderView 打开书籍 effect 的依赖数组。
  */
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import type { MutableRefObject } from 'react'
 import {
   FLUSH_MS,
   ReadingClock,
   TICK_MS,
   recordReading,
   splitSpanByDay,
+  splitSpanByHour,
   type ReadingSpan,
 } from '../../core/readingStats'
 
-export function useReadingClock(hash: string, enabled: boolean): () => void {
+export interface ReadingClockHandle {
+  /** 稳定的活动上报回调（供打开书籍 effect 依赖） */
+  noteActivity: () => void
+  /** 当前会话开始时间；未启用时为 0。翻页统计用它区分不同次阅读 */
+  startedAtRef: MutableRefObject<number>
+}
+
+export function useReadingClock(hash: string, enabled: boolean): ReadingClockHandle {
   const noteRef = useRef<() => void>(() => {})
   const noteActivity = useCallback(() => noteRef.current(), [])
+  const startedAtRef = useRef(0)
 
   useEffect(() => {
     if (!enabled) {
       noteRef.current = () => {}
+      startedAtRef.current = 0
       return
     }
 
     const clock = new ReadingClock()
+    /** 本次打开阅读器的时间，作为会话标识；离开页面后日票显示为「本次」 */
+    const sessionStartedAt = Date.now()
+    startedAtRef.current = sessionStartedAt
     /** 尚未落盘的累计时长（毫秒）与按天拆分 */
     let pendingMs = 0
+    /** 本次会话累计时长（毫秒，随 flush 增长而不会清零） */
+    let sessionMs = 0
     let pendingDays: Record<string, number> = {}
+    /** 尚未落盘的按小时累计（日期 → 24 个小时桶的毫秒数） */
+    let pendingHours: Record<string, number[]> = {}
 
     /** 窗口当前是否可见且获得焦点（iframe 内的焦点也算在本 document 上） */
     const engaged = () =>
@@ -47,8 +65,13 @@ export function useReadingClock(hash: string, enabled: boolean): () => void {
       const ms = span.endMs - span.startMs
       if (!(ms > 0)) return
       pendingMs += ms
+      sessionMs += ms
       for (const part of splitSpanByDay(span.startMs, span.endMs)) {
         pendingDays[part.day] = (pendingDays[part.day] ?? 0) + part.ms
+      }
+      for (const part of splitSpanByHour(span.startMs, span.endMs)) {
+        const buckets = (pendingHours[part.day] ??= Array.from({ length: 24 }, () => 0))
+        buckets[part.hour] += part.ms
       }
     }
 
@@ -56,9 +79,14 @@ export function useReadingClock(hash: string, enabled: boolean): () => void {
       if (!(pendingMs > 0)) return
       const ms = pendingMs
       const byDay = pendingDays
+      const byHour = pendingHours
       pendingMs = 0
       pendingDays = {}
-      recordReading(hash, ms, byDay, Date.now())
+      pendingHours = {}
+      recordReading(hash, ms, byDay, byHour, Date.now(), {
+        startedAt: sessionStartedAt,
+        elapsedMs: sessionMs,
+      })
     }
 
     /** 暂停计时并把最后一段与内存里的累计立即落盘 */
@@ -141,11 +169,12 @@ export function useReadingClock(hash: string, enabled: boolean): () => void {
       window.removeEventListener('pagehide', onLeave)
       window.removeEventListener('beforeunload', onLeave)
       noteRef.current = () => {}
+      startedAtRef.current = 0
       // 离开阅读页（按钮 / Esc / 菜单）时结算并落盘，与进度补写同一时机
       addSpan(clock.pause(Date.now()))
       flush()
     }
   }, [hash, enabled])
 
-  return noteActivity
+  return useMemo(() => ({ noteActivity, startedAtRef }), [noteActivity])
 }

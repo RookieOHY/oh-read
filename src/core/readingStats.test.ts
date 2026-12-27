@@ -11,6 +11,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DAILY_STATS_KEY,
+  HOURLY_STATS_KEY,
   IDLE_MS,
   MAX_GAP_MS,
   ReadingClock,
@@ -18,11 +19,15 @@ import {
   loadAllStats,
   loadBookStats,
   loadDailyStats,
+  loadHourlyStats,
   localDateKey,
+  recordPageTurn,
   recordReading,
   saveBookStats,
   saveDailyStats,
+  saveHourlyStats,
   splitSpanByDay,
+  splitSpanByHour,
   weeklyReading,
   type BookReadingStats,
 } from './readingStats'
@@ -227,6 +232,28 @@ describe('书籍统计存取', () => {
     expect(loadBookStats('hash-a')).toEqual(stats)
   })
 
+  it('读取时保留合法的新增字段，丢弃坏字段而不拖垮旧字段', () => {
+    localStorage.setItem(
+      'oread.stats.hash-a',
+      JSON.stringify({
+        totalSeconds: 100,
+        lastReadAt: 200,
+        firstReadAt: 50,
+        dailySeconds: { '2026-12-27': 60, bad: 5, '2026-12-28': -3 },
+        dailyPages: { '2026-12-27': 3, '2026-12-28': -1 },
+        session: { startedAt: 10, seconds: 20, pages: 2 },
+      }),
+    )
+    expect(loadBookStats('hash-a')).toEqual({
+      totalSeconds: 100,
+      lastReadAt: 200,
+      firstReadAt: 50,
+      dailySeconds: { '2026-12-27': 60 },
+      dailyPages: { '2026-12-27': 3 },
+      session: { startedAt: 10, seconds: 20, pages: 2 },
+    })
+  })
+
   it('坏 JSON / 字段不合法时返回 null 而不是崩', () => {
     localStorage.setItem('oread.stats.bad-json', '{')
     localStorage.setItem('oread.stats.bad-shape', JSON.stringify({ totalSeconds: -1 }))
@@ -288,24 +315,31 @@ describe('每日统计存取', () => {
 
 describe('recordReading', () => {
   it('写入书籍累计与每日汇总，lastReadAt 用传入时间', () => {
-    recordReading('hash-a', 30_000, { '2026-12-27': 30_000 }, 1_700_000_000_000)
+    recordReading('hash-a', 30_000, { '2026-12-27': 30_000 }, {}, 1_700_000_000_000)
     expect(loadBookStats('hash-a')).toEqual({
       totalSeconds: 30,
       lastReadAt: 1_700_000_000_000,
+      firstReadAt: 1_700_000_000_000,
+      dailySeconds: { '2026-12-27': 30 },
     })
     expect(loadDailyStats()).toEqual({ '2026-12-27': 30 })
   })
 
   it('多次累计在已有值上相加', () => {
-    recordReading('hash-a', 30_000, { '2026-12-27': 30_000 }, 100)
-    recordReading('hash-a', 15_000, { '2026-12-27': 15_000, '2026-12-28': 1 }, 200)
-    expect(loadBookStats('hash-a')).toEqual({ totalSeconds: 45, lastReadAt: 200 })
+    recordReading('hash-a', 30_000, { '2026-12-27': 30_000 }, {}, 100)
+    recordReading('hash-a', 15_000, { '2026-12-27': 15_000, '2026-12-28': 1 }, {}, 200)
+    expect(loadBookStats('hash-a')).toEqual({
+      totalSeconds: 45,
+      lastReadAt: 200,
+      firstReadAt: 100,
+      dailySeconds: { '2026-12-27': 45, '2026-12-28': 1 },
+    })
     expect(loadDailyStats()).toEqual({ '2026-12-27': 45, '2026-12-28': 1 })
   })
 
   it('四舍五入且至少有 1 秒（不足 1 秒的短阅读也留下痕迹）', () => {
-    recordReading('hash-a', 400, { '2026-12-27': 400 }, 10)
-    recordReading('hash-b', 29_600, { '2026-12-27': 29_800 }, 20)
+    recordReading('hash-a', 400, { '2026-12-27': 400 }, {}, 10)
+    recordReading('hash-b', 29_600, { '2026-12-27': 29_800 }, {}, 20)
     expect(loadBookStats('hash-a')?.totalSeconds).toBe(1)
     expect(loadDailyStats()).toEqual({ '2026-12-27': 31 })
   })
@@ -316,21 +350,196 @@ describe('recordReading', () => {
     const parts = splitSpanByDay(start, end)
     const byDay: Record<string, number> = {}
     for (const part of parts) byDay[part.day] = part.ms
-    recordReading('hash-a', end - start, byDay, 123)
+    recordReading('hash-a', end - start, byDay, {}, 123)
     expect(loadBookStats('hash-a')?.totalSeconds).toBe(20)
     expect(loadDailyStats()).toEqual({ '2026-12-26': 10, '2026-12-27': 10 })
   })
 
   it('空 hash 或非正时长直接忽略', () => {
-    recordReading('', 30_000, { '2026-12-27': 30_000 }, 1)
-    recordReading('hash-a', 0, { '2026-12-27': 0 }, 1)
+    recordReading('', 30_000, { '2026-12-27': 30_000 }, {}, 1)
+    recordReading('hash-a', 0, { '2026-12-27': 0 }, {}, 1)
     expect(loadAllStats()).toEqual({})
     expect(loadDailyStats()).toEqual({})
   })
 
   it('无效日期键不写入每日统计', () => {
-    recordReading('hash-a', 10_000, { bad: 10_000 }, 1)
+    recordReading('hash-a', 10_000, { bad: 10_000 }, {}, 1)
     expect(loadBookStats('hash-a')?.totalSeconds).toBe(10)
     expect(loadDailyStats()).toEqual({})
+  })
+
+  it('升级旧统计时把旧的 lastReadAt 迁移为近似起始日，之后不再改动', () => {
+    localStorage.setItem('oread.stats.hash-a', JSON.stringify({ totalSeconds: 20, lastReadAt: 100 }))
+    recordReading('hash-a', 10_000, { '2026-12-27': 10_000 }, {}, 500)
+    recordReading('hash-a', 10_000, { '2026-12-28': 10_000 }, {}, 900)
+    expect(loadBookStats('hash-a')).toMatchObject({
+      totalSeconds: 40,
+      firstReadAt: 100,
+      dailySeconds: { '2026-12-27': 10, '2026-12-28': 10 },
+    })
+  })
+})
+
+describe('阅读会话与翻页统计', () => {
+  const dayMs = new Date(2026, 11, 27, 12, 0, 0).getTime()
+  const day = localDateKey(dayMs)
+
+  it('同一会话内时长按时长覆盖更新，页数保留并累加', () => {
+    recordReading('hash-a', 10_000, { [day]: 10_000 }, {}, dayMs, {
+      startedAt: 500,
+      elapsedMs: 10_000,
+    })
+    recordPageTurn('hash-a', 500, dayMs + 1000)
+    recordReading('hash-a', 5_000, { [day]: 5_000 }, {}, dayMs + 2000, {
+      startedAt: 500,
+      elapsedMs: 15_000,
+    })
+    recordPageTurn('hash-a', 500, dayMs + 3000)
+    expect(loadBookStats('hash-a')).toMatchObject({
+      totalSeconds: 15,
+      dailySeconds: { [day]: 15 },
+      dailyPages: { [day]: 2 },
+      session: { startedAt: 500, seconds: 15, pages: 2 },
+    })
+  })
+
+  it('新的会话会替换「本次」页数，但按日的页数继续累计', () => {
+    recordPageTurn('hash-a', 500, dayMs)
+    recordPageTurn('hash-a', 900, dayMs + 1000)
+    expect(loadBookStats('hash-a')).toMatchObject({
+      dailyPages: { [day]: 2 },
+      session: { startedAt: 900, pages: 1 },
+    })
+  })
+
+  it('会话开始前或非法参数不记录翻页', () => {
+    recordPageTurn('hash-a', 0, 1000)
+    recordPageTurn('', 500, 1000)
+    expect(loadBookStats('hash-a')).toBeNull()
+    expect(loadAllStats()).toEqual({})
+  })
+})
+
+describe('splitSpanByHour', () => {
+  it('空区间与倒置区间返回空数组', () => {
+    expect(splitSpanByHour(100, 100)).toEqual([])
+    expect(splitSpanByHour(200, 100)).toEqual([])
+  })
+
+  it('按本地整点拆分，跨午夜的日期与小时都正确', () => {
+    const start = new Date(2026, 11, 26, 23, 59, 50).getTime()
+    const end = start + 20_000 // 23:59:50 → 次日 00:00:10
+    expect(splitSpanByHour(start, end)).toEqual([
+      { day: '2026-12-26', hour: 23, ms: 10_000 },
+      { day: '2026-12-27', hour: 0, ms: 10_000 },
+    ])
+  })
+
+  it('同一小时内完整保留，跨整点时按比例分到两个桶', () => {
+    const start = new Date(2026, 11, 27, 21, 59, 55).getTime()
+    const end = start + 30_000 // 21:59:55 → 22:00:25
+    const parts = splitSpanByHour(start, end)
+    expect(parts).toEqual([
+      { day: '2026-12-27', hour: 21, ms: 5_000 },
+      { day: '2026-12-27', hour: 22, ms: 25_000 },
+    ])
+    expect(parts.reduce((sum, part) => sum + part.ms, 0)).toBe(30_000)
+  })
+
+  it('多个小时的长区间按顺序拆分', () => {
+    const start = new Date(2026, 11, 27, 22, 30, 0).getTime()
+    const end = new Date(2026, 11, 28, 1, 15, 0).getTime()
+    expect(splitSpanByHour(start, end).map(part => [part.day, part.hour, part.ms])).toEqual([
+      ['2026-12-27', 22, 30 * 60_000],
+      ['2026-12-27', 23, 60 * 60_000],
+      ['2026-12-28', 0, 60 * 60_000],
+      ['2026-12-28', 1, 15 * 60_000],
+    ])
+  })
+})
+
+describe('小时统计存取', () => {
+  it('写入后原样读回，只保留 24 桶的有效日期', () => {
+    const buckets = Array.from({ length: 24 }, () => 0)
+    buckets[22] = 600
+    buckets[23] = 300
+    saveHourlyStats({ '2026-12-27': buckets })
+    expect(loadHourlyStats()).toEqual({ '2026-12-27': buckets })
+  })
+
+  it('坏 JSON / 非对象 / 坏日期 / 长度不对 / 负值 / 全零都跳过', () => {
+    localStorage.setItem(HOURLY_STATS_KEY, '{bad')
+    expect(loadHourlyStats()).toEqual({})
+    localStorage.setItem(HOURLY_STATS_KEY, '[]')
+    expect(loadHourlyStats()).toEqual({})
+    localStorage.setItem(
+      HOURLY_STATS_KEY,
+      JSON.stringify({
+        '2026-12-27': [1, 2],
+        'not-a-date': Array.from({ length: 24 }, () => 1),
+        '2026-12-28': Array.from({ length: 24 }, (_, i) => (i === 0 ? -1 : 1)),
+        '2026-12-29': Array.from({ length: 24 }, () => 0),
+        '2026-12-30': Array.from({ length: 24 }, (_, i) => (i === 22 ? 90 : 0)),
+      }),
+    )
+    expect(loadHourlyStats()).toEqual({
+      '2026-12-30': Array.from({ length: 24 }, (_, i) => (i === 22 ? 90 : 0)),
+    })
+  })
+})
+
+describe('recordReading 的小时桶', () => {
+  it('按天按小时累加；同一天多次写入在已有值上相加', () => {
+    const first = Array.from({ length: 24 }, () => 0)
+    first[22] = 15_000
+    first[23] = 5_000
+    recordReading('hash-a', 20_000, { '2026-12-27': 20_000 }, { '2026-12-27': first }, 100)
+    const second = Array.from({ length: 24 }, () => 0)
+    second[22] = 30_000
+    recordReading('hash-a', 30_000, { '2026-12-27': 30_000 }, { '2026-12-27': second }, 200)
+    const hourly = loadHourlyStats()
+    expect(hourly['2026-12-27'][22]).toBe(45)
+    expect(hourly['2026-12-27'][23]).toBe(5)
+    expect(hourly['2026-12-27']).toHaveLength(24)
+  })
+
+  it('无效日期键与无效桶值忽略，但书与每日统计照常写入', () => {
+    const buckets = Array.from({ length: 24 }, () => 0)
+    buckets[8] = 10_000
+    recordReading(
+      'hash-a',
+      10_000,
+      { '2026-12-27': 10_000 },
+      { bad: buckets, '2026-12-27': buckets },
+      100,
+    )
+    expect(loadBookStats('hash-a')?.totalSeconds).toBe(10)
+    expect(loadDailyStats()).toEqual({ '2026-12-27': 10 })
+    expect(loadHourlyStats()['2026-12-27'][8]).toBe(10)
+    expect(Object.keys(loadHourlyStats())).toEqual(['2026-12-27'])
+  })
+
+  it('超出保留期的日期会被清理（保留今天与最近 365 天）', () => {
+    const now = new Date(2026, 11, 28, 12, 0, 0).getTime()
+    const old = Array.from({ length: 24 }, () => 0)
+    old[22] = 100
+    const keepEdge = Array.from({ length: 24 }, () => 0)
+    keepEdge[22] = 50
+    const yesterday = Array.from({ length: 24 }, () => 0)
+    yesterday[22] = 70
+    // 保留 366 天：以 2026-12-28 为今天，最早保留 2025-12-28
+    saveHourlyStats({
+      '2025-12-27': old,
+      '2025-12-28': keepEdge,
+      '2026-12-27': yesterday,
+    })
+    const today = Array.from({ length: 24 }, () => 0)
+    today[21] = 10_000
+    recordReading('hash-a', 10_000, { '2026-12-28': 10_000 }, { '2026-12-28': today }, now)
+    const hourly = loadHourlyStats()
+    expect(hourly['2025-12-27']).toBeUndefined()
+    expect(hourly['2025-12-28']).toBeDefined()
+    expect(hourly['2026-12-27']).toBeDefined()
+    expect(hourly['2026-12-28'][21]).toBe(10)
   })
 })

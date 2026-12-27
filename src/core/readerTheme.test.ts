@@ -118,3 +118,45 @@ describe('buildReaderCss', () => {
     expect(paginated).not.toContain('padding-top')
   })
 })
+
+describe('页主题（纸张 / 类纸）注入', () => {
+  it('默认主题不改变原有样式输出', () => {
+    expect(buildReaderCss(defaultTypography('zh'), { pageTheme: 'default' })).toBe(
+      READER_CONTENT_CSS,
+    )
+    expect(buildReaderCss(customTypography(), { pageTheme: 'default' })).not.toContain(
+      'background: transparent !important',
+    )
+  })
+
+  it('跟随书籍排版时页主题仍然生效（纸面透明 + 墨色）', () => {
+    const paper = buildReaderCss(defaultTypography('zh'), { pageTheme: 'paper' })
+    expect(paper.startsWith(READER_CONTENT_CSS)).toBe(true)
+    expect(paper).toContain('background: transparent !important')
+    expect(paper).toContain('color: #37302a !important')
+    // 主题规则在深色外观之后，系统深色时也能压过 #f5f5f7
+    expect(paper.indexOf('color: #37302a !important')).toBeGreaterThan(
+      paper.indexOf('@media (prefers-color-scheme: dark)'),
+    )
+    // 跟随书籍不注入排版规则
+    expect(paper).not.toContain('text-indent')
+
+    const kraft = buildReaderCss(defaultTypography('zh'), { pageTheme: 'kraft' })
+    expect(kraft).toContain('color: #2f2214 !important')
+  })
+
+  it('自定义排版 + 页主题：排版规则与纸面样式都在', () => {
+    const css = buildReaderCss(customTypography(), { pageTheme: 'paper' })
+    expect(css).toContain('font-size: 20px !important')
+    expect(css).toContain('text-indent: 2em !important')
+    expect(css).toContain('background: transparent !important')
+    expect(css).toContain('color: #37302a !important')
+  })
+
+  it('applyReaderTheme 把页主题透传给 setStyles', () => {
+    const setStyles = vi.fn()
+    applyReaderTheme({ setStyles }, defaultTypography('zh'), { pageTheme: 'kraft' })
+    expect(setStyles).toHaveBeenCalledTimes(1)
+    expect(setStyles.mock.calls[0][0]).toContain('color: #2f2214 !important')
+  })
+})

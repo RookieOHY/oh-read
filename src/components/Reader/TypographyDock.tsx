@@ -21,9 +21,10 @@ import {
   WRITING_MODE_OPTIONS,
   type ReaderTypography,
 } from '../../core/typography'
+import { PAGE_THEME_OPTIONS, type PageTheme } from '../../core/pageTheme'
 
 /** 胶囊里可展开的设置组（跟随书籍是直接开关，不在此列） */
-export type TypeSection = 'fontSize' | 'spacing' | 'layout' | 'fontFamily'
+export type TypeSection = 'fontSize' | 'spacing' | 'layout' | 'fontFamily' | 'pageTheme'
 
 /** 无操作多久后淡出（毫秒） */
 const IDLE_MS = 3000
@@ -35,6 +36,9 @@ interface Props {
   /** 单页 / 双页 / 自动 */
   pageLayout: PageLayout
   onPageLayoutChange: (layout: PageLayout) => void
+  /** 页主题：默认 / 纸张 / 类纸（全局记忆） */
+  pageTheme: PageTheme
+  onPageThemeChange: (theme: PageTheme) => void
   /** TXT 等滚动模式：分页版式不生效 */
   scrollFlow: boolean
   /** 翻页动作（和设置按钮一起收进右侧胶囊） */
@@ -85,6 +89,8 @@ export default function TypographyDock({
   onChange,
   pageLayout,
   onPageLayoutChange,
+  pageTheme,
+  onPageThemeChange,
   scrollFlow,
   onPrevPage,
   onNextPage,
@@ -317,6 +323,46 @@ export default function TypographyDock({
           ))}
         </div>
         {hint}
+      </DockSection>
+
+      <DockSection
+        id="pageTheme"
+        label="页主题"
+        icon="pageTheme"
+        section={section}
+        onSectionChange={changeSection}
+      >
+        <div className="type-pop-head">
+          <span className="type-label">页主题</span>
+        </div>
+        <div className="type-themes" role="group" aria-label="页主题">
+          {PAGE_THEME_OPTIONS.map(option => (
+            <button
+              key={option.value}
+              type="button"
+              className={`type-theme ${pageTheme === option.value ? 'active' : ''}`}
+              aria-pressed={pageTheme === option.value}
+              aria-label={`页主题：${option.label}（${option.hint}）`}
+              onClick={() => onPageThemeChange(option.value as PageTheme)}
+            >
+              <span
+                className={`type-theme-swatch swatch-${option.value}`}
+                aria-hidden="true"
+              >
+                <i />
+                <i />
+                <i />
+              </span>
+              <span className="type-theme-text">
+                <span className="type-theme-name">{option.label}</span>
+                <span className="type-theme-hint">{option.hint}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+        <p className="type-pop-hint">
+          纸张是米白薄纸，背面真实字迹微微透出；类纸为牛皮纸质感。
+        </p>
       </DockSection>
 
       <span className="type-dock-sep" aria-hidden="true" />

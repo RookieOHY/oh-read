@@ -12,12 +12,13 @@
  * （见 paginator.js 的 #goTo → onLoad → setStyles），所以只需要在每次 load 时调用。
  *
  * 样式内部自带 @media (prefers-color-scheme: dark)，系统切换外观时无需重新注入；
- * iframe 之外的页边底色由 styles.css 里的 `foliate-paginator::part(filter)` 兜底。
+ * iframe 之外的页边底色由 styles.css 里的 `foliate-view::part(filter)` 兜底（paginator 在 foliate-view 的 closed shadow 里，part 通过 exportparts 暴露在 view 上）。
  *
  * 排版规则只在「不跟随书籍排版」时注入；跟随书籍时只保留深色外观。
  */
 
 import type { ReaderTypography } from './typography'
+import { buildPageThemeCss, type PageTheme } from './pageTheme'
 import lxgwWenkaiCss from './lxgwWenkaiScreenCss'
 
 /** 注入到每章文档 <head> 末尾的样式（仅深色外观生效） */
@@ -73,11 +74,14 @@ function wenkaiFontFaces(): string {
  * 生成排版覆盖 CSS。
  * @param typography 用户排版偏好；null / followBook 时只返回深色外观
  * @param options.scrolled 滚动流（TXT）：上下留白用 body padding 补
+ * @param options.pageTheme 页主题（纸张 / 类纸）：注入透明的纸面底与墨色，
+ *   默认主题返回空串（保持不变）
  */
 export function buildReaderCss(
   typography?: ReaderTypography | null,
-  options: { scrolled?: boolean } = {},
+  options: { scrolled?: boolean; pageTheme?: PageTheme | null } = {},
 ): string {
+  const themeCss = buildPageThemeCss(options.pageTheme)
   const writingModeCss =
     typography?.writingMode === 'vertical'
       ? `
@@ -94,7 +98,9 @@ html, body {
 `
         : ''
 
-  if (!typography || typography.followBook) return `${READER_CONTENT_CSS}${writingModeCss}`
+  if (!typography || typography.followBook) {
+    return `${READER_CONTENT_CSS}${writingModeCss}${themeCss}`
+  }
 
   const { fontSize, lineHeight, textIndent, paragraphSpacing, fontFamily } = typography
   const fontRule =
@@ -130,7 +136,7 @@ body, p, li, div, dd, blockquote, td {
 }
 `
 
-  return `${READER_CONTENT_CSS}${writingModeCss}
+  return `${READER_CONTENT_CSS}${writingModeCss}${themeCss}
 ${fontFaces}${fontRule}
 html {
   font-size: ${fontSize}px !important;
@@ -167,7 +173,7 @@ interface MaybeStyledRenderer {
 export function applyReaderTheme(
   renderer: MaybeStyledRenderer | null | undefined,
   typography?: ReaderTypography | null,
-  options: { scrolled?: boolean } = {},
+  options: { scrolled?: boolean; pageTheme?: PageTheme | null } = {},
 ): void {
   renderer?.setStyles?.(buildReaderCss(typography, options))
 }
