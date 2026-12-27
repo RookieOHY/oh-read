@@ -699,7 +699,6 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
       <div className="library-head">
         <div className="library-heading">
           <h1>书架</h1>
-          <span className="library-count">{books.length} 本书</span>
         </div>
         <div className="view-toggle" role="group" aria-label="视图切换">
           <button
