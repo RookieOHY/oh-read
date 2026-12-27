@@ -49,6 +49,12 @@ import {
   type LibraryView,
 } from '../../core/libraryView'
 import { loadPinned, savePinned, sortPinnedFirst } from '../../core/pins'
+import {
+  buildCoverBackdrop,
+  DEFAULT_COVER_PALETTE,
+  extractCoverPalette,
+  type CoverPalette,
+} from '../../core/coverPalette'
 import { Icon } from '../Icons'
 import BookInfoModal from './BookInfoModal'
 
@@ -66,6 +72,8 @@ interface Props {
 const LONG_PRESS_MS = 450
 /** 长按期间允许的指针抖动半径（像素） */
 const LONG_PRESS_TOLERANCE = 10
+/** 顶部轮播封面切换时长，和 styles.css 中的动画时长保持一致 */
+const HERO_SLIDE_MS = 280
 
 const FILTER_OPTIONS: { value: LibraryFilter; label: string }[] = [
   { value: 'all', label: '全部' },
@@ -149,11 +157,13 @@ function BookCover({
   book,
   alt = '',
   className = '',
+  onPalette,
   children,
 }: {
   book: BookMetaLite
   alt?: string
   className?: string
+  onPalette?: (palette: CoverPalette) => void
   children?: ReactNode
 }) {
   const imgRef = useRef<HTMLImageElement>(null)
@@ -183,6 +193,10 @@ function BookCover({
           ref={imgRef}
           alt={alt}
           loading="lazy"
+          onLoad={e => {
+            const palette = extractCoverPalette(e.currentTarget)
+            if (palette) onPalette?.(palette)
+          }}
           onError={() => {
             // StrictMode 清理阶段 revoke 旧 URL 也会触发 error（此时 src 已换成新 URL），
             // 忽略这类"过期错误"，只对当前生效 URL 的失败降级。
@@ -444,10 +458,44 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
   const [filter, setFilter] = useState<LibraryFilter>('all')
   /** 顶部封面轮播的当前下标（默认 0 = 最近在读 / 第一本） */
   const [heroIndex, setHeroIndex] = useState(0)
+  /** 每本封面提取出的环境主色；只存三色字符串，不驻留图片位图 */
+  const [heroPalettes, setHeroPalettes] = useState<Record<string, CoverPalette>>({})
+  /** 切换期间继续留在舞台上的旧中央封面，用于完成滑向侧边的动画 */
+  const [heroSlide, setHeroSlide] = useState<{
+    book: BookMetaLite
+    dir: 1 | -1
+    id: number
+  } | null>(null)
+  const heroAnimatingRef = useRef(false)
+  const heroSlideTimerRef = useRef<number | null>(null)
+  const heroSlideSeqRef = useRef(0)
   /** 轮播拖动状态：记录按下位置，松手时按水平位移切换 */
   const heroDragRef = useRef<{ x: number } | null>(null)
   /** 刚完成拖动切换时吞掉紧随其后的 click，避免误开书籍 */
   const heroSwipedRef = useRef(false)
+
+  useEffect(() => {
+    return () => {
+      if (heroSlideTimerRef.current != null) {
+        window.clearTimeout(heroSlideTimerRef.current)
+      }
+    }
+  }, [])
+
+  const rememberHeroPalette = useCallback((hash: string, palette: CoverPalette) => {
+    setHeroPalettes(previous => {
+      const current = previous[hash]
+      if (
+        current &&
+        current.top === palette.top &&
+        current.mid === palette.mid &&
+        current.bottom === palette.bottom
+      ) {
+        return previous
+      }
+      return { ...previous, [hash]: palette }
+    })
+  }, [])
   /**
    * 进度映射：hash → 全书比例。
    * 用惰性初始化（挂载时读一次）而非 effect——从阅读视图返回书架时
@@ -652,16 +700,38 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
       : 0
   const heroButtonLabel =
     heroStatus === 'reading' ? '继续阅读' : heroStatus === 'finished' ? '再次阅读' : '开始阅读'
+  const heroPalette = heroBook
+    ? heroPalettes[heroBook.hash] ?? DEFAULT_COVER_PALETTE
+    : DEFAULT_COVER_PALETTE
 
-  const stepHero = (delta: number) => {
-    if (heroBooks.length <= 1) return
-    if (!heroLoops) {
-      const target = heroIdx + delta
-      if (target < 0 || target >= heroBooks.length) return
-      setHeroIndex(target)
-      return
+  const transitionHero = (target: number, dir: 1 | -1) => {
+    if (heroBooks.length <= 1 || target === heroIdx || heroAnimatingRef.current) return false
+    if (target < 0 || target >= heroBooks.length) return false
+    if (!heroBook) return false
+
+    heroAnimatingRef.current = true
+    const seq = ++heroSlideSeqRef.current
+    setHeroSlide({ book: heroBook, dir, id: seq })
+    setHeroIndex(target)
+    if (heroSlideTimerRef.current != null) {
+      window.clearTimeout(heroSlideTimerRef.current)
     }
-    setHeroIndex(() => (heroIdx + delta + heroBooks.length) % heroBooks.length)
+    heroSlideTimerRef.current = window.setTimeout(() => {
+      heroSlideTimerRef.current = null
+      if (heroSlideSeqRef.current !== seq) return
+      setHeroSlide(null)
+      heroAnimatingRef.current = false
+    }, HERO_SLIDE_MS)
+    return true
+  }
+
+  const stepHero = (delta: -1 | 1) => {
+    if (heroBooks.length <= 1) return false
+    const target = heroLoops
+      ? (heroIdx + delta + heroBooks.length) % heroBooks.length
+      : heroIdx + delta
+    if (!heroLoops && (target < 0 || target >= heroBooks.length)) return false
+    return transitionHero(target, delta)
   }
 
   const weekDiff = weekly.totalSeconds - weekly.previousWeekSeconds
@@ -733,9 +803,10 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
             role="region"
             aria-roledescription="carousel"
             aria-label="继续阅读"
+            style={{ background: buildCoverBackdrop(heroPalette) }}
           >
             <div
-              className="hero-stage"
+              className={`hero-stage${heroSlide ? ' sliding' : ''}`}
               onPointerDown={e => {
                 if (e.button !== 0) return
                 heroDragRef.current = { x: e.clientX }
@@ -747,6 +818,7 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
                 if (!start) return
                 const dx = e.clientX - start.x
                 if (Math.abs(dx) < 44 || heroBooks.length <= 1) return
+                // 即使已到边界或正在播放切换动画，这次拖动也不能被当成点击打开封面
                 heroSwipedRef.current = true
                 stepHero(dx < 0 ? 1 : -1)
               }}
@@ -771,13 +843,28 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
                   title={heroPrev.title}
                   onClick={() => stepHero(-1)}
                 >
-                  <BookCover key={heroPrev.id} book={heroPrev} alt="" />
+                  <BookCover
+                    key={heroPrev.id}
+                    book={heroPrev}
+                    alt=""
+                    onPalette={palette => rememberHeroPalette(heroPrev.hash, palette)}
+                  />
                 </button>
+              )}
+
+              {heroSlide && (
+                <div
+                  key={heroSlide.id}
+                  className={`hero-ghost ${heroSlide.dir > 0 ? 'to-prev' : 'to-next'}`}
+                  aria-hidden="true"
+                >
+                  <BookCover book={heroSlide.book} alt="" />
+                </div>
               )}
 
               <button
                 type="button"
-                className="hero-center"
+                className={`hero-center${heroSlide ? (heroSlide.dir > 0 ? ' from-next' : ' from-prev') : ''}`}
                 aria-label={`打开《${heroBook.title}》`}
                 disabled={selectionMode}
                 onClick={() => {
@@ -788,7 +875,12 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
                   onOpen(heroBook)
                 }}
               >
-                <BookCover key={heroBook.id} book={heroBook} alt={heroBook.title} />
+                <BookCover
+                  key={heroBook.id}
+                  book={heroBook}
+                  alt={heroBook.title}
+                  onPalette={palette => rememberHeroPalette(heroBook.hash, palette)}
+                />
               </button>
 
               {heroNext && (
@@ -799,7 +891,12 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
                   title={heroNext.title}
                   onClick={() => stepHero(1)}
                 >
-                  <BookCover key={heroNext.id} book={heroNext} alt="" />
+                  <BookCover
+                    key={heroNext.id}
+                    book={heroNext}
+                    alt=""
+                    onPalette={palette => rememberHeroPalette(heroNext.hash, palette)}
+                  />
                 </button>
               )}
 
@@ -839,7 +936,7 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
                       aria-selected={index === heroIdx}
                       aria-label={`第 ${index + 1} 本：${book.title}`}
                       className={index === heroIdx ? 'active' : ''}
-                      onClick={() => setHeroIndex(index)}
+                      onClick={() => transitionHero(index, index > heroIdx ? 1 : -1)}
                     />
                   ))
                 ) : (
