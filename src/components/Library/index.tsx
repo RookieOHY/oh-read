@@ -803,29 +803,30 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
                 </button>
               )}
 
-              {heroBooks.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    className="hero-nav prev"
-                    aria-label="上一本"
-                    disabled={!canHeroPrev}
-                    onClick={() => stepHero(-1)}
-                  >
-                    <Icon name="chevronLeft" size={17} strokeWidth={1.75} />
-                  </button>
-                  <button
-                    type="button"
-                    className="hero-nav next"
-                    aria-label="下一本"
-                    disabled={!canHeroNext}
-                    onClick={() => stepHero(1)}
-                  >
-                    <Icon name="chevron" size={17} strokeWidth={1.75} />
-                  </button>
-                </>
-              )}
             </div>
+
+            {heroBooks.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  className="hero-nav prev"
+                  aria-label="上一本"
+                  disabled={!canHeroPrev}
+                  onClick={() => stepHero(-1)}
+                >
+                  <Icon name="chevronLeft" size={17} strokeWidth={1.75} />
+                </button>
+                <button
+                  type="button"
+                  className="hero-nav next"
+                  aria-label="下一本"
+                  disabled={!canHeroNext}
+                  onClick={() => stepHero(1)}
+                >
+                  <Icon name="chevron" size={17} strokeWidth={1.75} />
+                </button>
+              </>
+            )}
 
             {heroBooks.length > 1 && (
               <div className="hero-dots" role="tablist" aria-label="轮播位置">
