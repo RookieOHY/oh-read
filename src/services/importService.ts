@@ -91,6 +91,8 @@ export async function importFiles(fileList: FileList | File[]): Promise<ImportRe
           file,
           fileName: file.name,
           addedAt: Date.now(),
+          contentLength: meta.contentLength,
+          fileSize: file.size,
         }
         await addBook(record)
         return 'imported' as const

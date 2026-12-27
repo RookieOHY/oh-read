@@ -54,6 +54,11 @@ import {
   extractCoverPalette,
   type CoverPalette,
 } from '../../core/coverPalette'
+import {
+  bookSpineSeed,
+  resolveContentLength,
+  spineGeometry,
+} from '../../core/spineGeometry'
 import { Icon } from '../Icons'
 import BookInfoModal from './BookInfoModal'
 
@@ -471,18 +476,9 @@ function BookFeatureCard({
 
 /** 书脊尺寸与配色种子：同一本书在不同窗口宽度下保持稳定 */
 function spineShape(book: BookMetaLite) {
-  let value = 2166136261
-  for (let i = 0; i < book.hash.length; i++) {
-    value ^= book.hash.charCodeAt(i)
-    value = Math.imul(value, 16777619)
-  }
-  const seed = value >>> 0
+  const seed = bookSpineSeed(book.hash)
+  const { width, height } = spineGeometry(seed, resolveContentLength(book))
   const titleLength = Array.from(book.title).length
-  const width = 31 + (seed % 6) * 3 + (titleLength > 8 ? 2 : 0)
-  const height =
-    156 +
-    ((seed >>> 4) % 5) * 8 +
-    Math.min(14, Math.max(0, titleLength - 6) * 2)
   const fontSize =
     titleLength > 16 ? 10.5 : titleLength > 10 ? 11.5 : Math.min(13, Math.max(11, width * 0.34))
   return { width, height, fontSize, hue: seed % 360 }

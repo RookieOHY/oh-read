@@ -158,6 +158,8 @@ export async function listBooks(): Promise<BookMetaLite[]> {
         cover: r.cover,
         fileName: r.fileName,
         addedAt: r.addedAt,
+        contentLength: r.contentLength,
+        fileSize: r.fileSize ?? r.file?.size,
       })
       cursor.continue()
     }

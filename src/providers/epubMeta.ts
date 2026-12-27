@@ -18,6 +18,11 @@
 
 import type * as zipTypes from '@zip.js/zip.js'
 import type { BookFormat } from '../core/Book'
+import {
+  estimateBinaryContentLength,
+  estimateEpubContentLength,
+  estimateTextContentLength,
+} from '../core/contentMetrics'
 
 /** 惰性加载 zip.js 模块 */
 async function loadZip() {
@@ -30,6 +35,8 @@ export interface BookMeta {
   author: string
   cover: Blob | null
   format: BookFormat
+  /** 估算的等效字数：只用于书架书脊比例 */
+  contentLength: number
 }
 
 /** 判断条目是否为文件（目录条目没有 getData 方法） */
@@ -57,6 +64,17 @@ export async function extractBookMeta(file: File): Promise<BookMeta> {
   const title = file.name.replace(/\.[^.]+$/, '')
   const format = detectFormat(file.name)
 
+  let fallbackContentLength = estimateBinaryContentLength(file.size)
+  if (format === 'txt') {
+    try {
+      // 只抽样 64KB 判断中文 / 西文的字节密度，不把整本 TXT 读进内存
+      const sample = new Uint8Array(await file.slice(0, 64 * 1024).arrayBuffer())
+      fallbackContentLength = estimateTextContentLength(file.size, sample)
+    } catch {
+      fallbackContentLength = estimateTextContentLength(file.size, new Uint8Array())
+    }
+  }
+
   // EPUB 走真正的解析，失败就降级
   if (format === 'epub') {
     try {
@@ -66,7 +84,7 @@ export async function extractBookMeta(file: File): Promise<BookMeta> {
     }
   }
 
-  return { title, author: '', cover: null, format }
+  return { title, author: '', cover: null, format, contentLength: fallbackContentLength }
 }
 
 /**
@@ -87,6 +105,22 @@ async function extractEpubMeta(file: File, fallbackTitle: string): Promise<BookM
     const byName = (name: string): zipTypes.FileEntry | undefined => {
       const found = entries.find(e => e.filename === name)
       return isFileEntry(found) ? found : undefined
+    }
+    const byPath = (path: string): zipTypes.FileEntry | undefined => {
+      const direct = byName(path)
+      if (direct) return direct
+      let decoded = path
+      try {
+        decoded = decodeURIComponent(path)
+      } catch {
+        // 非法百分号编码时保留原路径继续查找，不让单条坏 href 中断导入
+      }
+      const alt = entries.find(
+        entry =>
+          entry.directory !== true &&
+          (entry.filename === decoded || entry.filename === encodeURI(path)),
+      )
+      return isFileEntry(alt) ? alt : undefined
     }
 
     // ---- 第 1 步：container.xml → OPF 路径 ----
@@ -112,6 +146,7 @@ async function extractEpubMeta(file: File, fallbackTitle: string): Promise<BookM
     //   EPUB 3：manifest 里 properties 包含 "cover-image" 的 item
     //   EPUB 2：metadata 里 <meta name="cover" content="item-id"/>
     const manifestItems = Array.from(opf.getElementsByTagName('item'))
+    const opfDir = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : ''
     const coverByProperty = manifestItems.find(item =>
       item.getAttribute('properties')?.split(/\s+/).includes('cover-image'),
     )
@@ -132,25 +167,36 @@ async function extractEpubMeta(file: File, fallbackTitle: string): Promise<BookM
     let cover: Blob | null = null
     if (coverHref) {
       // href 是相对 OPF 所在目录的路径，需要拼出包内完整路径
-      const opfDir = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : ''
       const fullPath = opfDir + coverHref
-      // 有的书籍对路径做了 URL 编码，两种写法都试一次
-      // 有的书籍对路径做了 URL 编码，先按精确路径找，找不到再试编解码变体
-      let coverEntry: zipTypes.FileEntry | undefined = byName(fullPath)
-      if (!coverEntry) {
-        const alt = entries.find(
-          e =>
-            e.directory !== true &&
-            (e.filename === decodeURIComponent(fullPath) || e.filename === encodeURI(fullPath)),
-        )
-        coverEntry = isFileEntry(alt) ? alt : undefined
-      }
+      const coverEntry = byPath(fullPath)
       if (coverEntry) {
         cover = (await coverEntry.getData(new zip.BlobWriter())) ?? null
       }
     }
 
-    return { title, author, cover, format: 'epub' }
+    // ---- 第 4 步：只查 ZIP 目录的未压缩大小，估算篇幅 ----
+    // spine 中的每个 idref 都指向正文阅读顺序；不 getData，不解压正文。
+    const manifestById = new Map(
+      manifestItems
+        .map(item => [item.getAttribute('id'), item] as const)
+        .filter((entry): entry is readonly [string, Element] => entry[0] != null),
+    )
+    let textBytes = 0
+    let textDocuments = 0
+    for (const itemref of Array.from(opf.getElementsByTagName('itemref'))) {
+      const item = manifestById.get(itemref.getAttribute('idref') ?? '')
+      const href = item?.getAttribute('href')?.split('#')[0]
+      if (!href) continue
+      const mediaType = item?.getAttribute('media-type')?.toLowerCase() ?? ''
+      if (!mediaType.includes('html') && !/\.(x?html?|xhtml)$/i.test(href)) continue
+      const entry = byPath(opfDir + href)
+      if (!entry) continue
+      textBytes += entry.uncompressedSize ?? entry.compressedSize ?? 0
+      textDocuments++
+    }
+    const contentLength = estimateEpubContentLength(textBytes, textDocuments, file.size)
+
+    return { title, author, cover, format: 'epub', contentLength }
   } finally {
     // 释放 zip 底层文件访问句柄（内存与句柄都要及时归还）
     await zipFile.close()

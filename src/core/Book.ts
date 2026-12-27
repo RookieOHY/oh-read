@@ -36,6 +36,10 @@ export interface BookRecord {
   fileName: string
   /** 导入时间戳（毫秒），书架按它倒序排列 */
   addedAt: number
+  /** 等效字数估算：中文按字、西文按词，仅用于书架书脊比例 */
+  contentLength?: number
+  /** 原文件字节数；旧记录在书架列表投影时从 file.size 补齐 */
+  fileSize?: number
 }
 
 /**
@@ -46,7 +50,8 @@ export interface BookRecord {
  */
 export type BookMetaLite = Pick<
   BookRecord,
-  'id' | 'hash' | 'title' | 'author' | 'format' | 'cover' | 'fileName' | 'addedAt'
+  | 'id' | 'hash' | 'title' | 'author' | 'format' | 'cover' | 'fileName' | 'addedAt'
+  | 'contentLength' | 'fileSize'
 >
 
 /**

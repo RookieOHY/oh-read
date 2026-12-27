@@ -25,7 +25,13 @@ import { importFiles } from './importService'
 
 const f1 = new File(['content'], 'a.epub')
 const f2 = new File(['content'], 'b.epub') // 内容相同、文件名不同
-const META = { title: '书', author: '', cover: null, format: 'epub' as const }
+const META = {
+  title: '书',
+  author: '',
+  cover: null,
+  format: 'epub' as const,
+  contentLength: 120_000,
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -42,6 +48,8 @@ describe('importFiles 批内去重', () => {
     expect(addBook).toHaveBeenCalledTimes(1)
     const written = vi.mocked(addBook).mock.calls[0][0] as BookRecord
     expect(written.hash).toBe('same-hash')
+    expect(written.contentLength).toBe(120_000)
+    expect(written.fileSize).toBe(f1.size)
   })
 
   it('不同 hash 并发导入都成功', async () => {
