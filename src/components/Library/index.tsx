@@ -24,7 +24,7 @@
  * 否则位图会一直驻留内存（内存优先约束）。
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import type { BookMetaLite, BookRecord } from '../../core/Book'
 import { getBook } from '../../core/Storage'
@@ -356,6 +356,7 @@ function BookFeatureCard({
 }) {
   const press = useLongPressSelection(selectionMode, () => onLongPress(book))
   const [palette, setPalette] = useState<CoverPalette>(DEFAULT_COVER_PALETTE)
+  const ringGradientId = `feature-ring-${useId().replace(/:/g, '')}`
   const status = bookReadingStatus(progress)
   const hasProgress = progress != null && progress > 0.001
   const percent = hasProgress ? Math.min(100, Math.round(progress * 100)) : 0
@@ -444,6 +445,12 @@ function BookFeatureCard({
         </div>
         <div className="feature-card-ring" aria-hidden="true">
           <svg viewBox="0 0 48 48">
+            <defs>
+              <linearGradient id={ringGradientId} x1="12" y1="4" x2="36" y2="44" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stopColor="#ffffff" />
+                <stop offset="1" stopColor="#ffffff" stopOpacity="0.72" />
+              </linearGradient>
+            </defs>
             <circle className="feature-card-ring-track" cx="24" cy="24" r="19" />
             <circle
               className="feature-card-ring-value"
@@ -452,7 +459,7 @@ function BookFeatureCard({
               r="19"
               pathLength="100"
               strokeDasharray={`${percent} ${100 - percent}`}
-              strokeOpacity={percent > 0 ? 1 : 0}
+              stroke={percent > 0 ? `url(#${ringGradientId})` : 'none'}
               transform="rotate(-90 24 24)"
             />
           </svg>

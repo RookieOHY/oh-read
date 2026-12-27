@@ -1113,8 +1113,9 @@ html.tauri .traffic-lights {
 .feature-card-title {
   display: -webkit-box;
   max-width: 67%;
+  height: 2.16em;
   overflow: hidden;
-  font-size: clamp(20px, 2.2vw, 26px);
+  font-size: clamp(18px, 2vw, 23px);
   font-weight: 720;
   line-height: 1.08;
   letter-spacing: -0.035em;
@@ -1195,7 +1196,11 @@ html.tauri .traffic-lights {
 
 .feature-card-percent {
   margin-top: 6px;
-  color: #fff;
+  color: transparent;
+  background: linear-gradient(180deg, #fff 18%, rgba(255, 255, 255, 0.76) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
   font-size: 46px;
   font-weight: 650;
   line-height: 0.95;
@@ -1223,7 +1228,7 @@ html.tauri .traffic-lights {
 }
 
 .feature-card-ring-track { stroke: rgba(255, 255, 255, 0.24); }
-.feature-card-ring-value { stroke: #fff; stroke-linecap: round; }
+.feature-card-ring-value { stroke-linecap: round; }
 
 /* 列表视图（C 方案）：一行一本，小封面 + 进度 + 状态 + 阅读时长 */
 .book-list {
@@ -2801,7 +2806,7 @@ html.tauri .traffic-lights {
     padding: 12px 12px 10px;
     border-radius: 17px 17px 28px 28px;
   }
-  .feature-card-title { font-size: 19px; }
+  .feature-card-title { font-size: 18px; }
   .feature-card-author { margin-top: 6px; font-size: 11px; }
   .feature-card-cover { right: 6%; width: 32%; }
   .feature-card-foot { padding: 0 12px 12px; }
