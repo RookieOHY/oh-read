@@ -35,6 +35,11 @@ describe('shortcutFromEvent（按键 → 动作）', () => {
     expect(shortcutFromEvent(key('t', { ctrl: true, shift: true }))).toBe('toc')
   })
 
+  it('⌘, → 打开设置', () => {
+    expect(shortcutFromEvent(key(',', { meta: true }))).toBe('settings')
+    expect(shortcutFromEvent(key(',', { ctrl: true }))).toBe('settings')
+  })
+
   it('无修饰键 / 带 Option / 未绑定组合 → null', () => {
     expect(shortcutFromEvent(key('o'))).toBeNull()
     expect(shortcutFromEvent(key('o', { meta: true, alt: true }))).toBeNull()

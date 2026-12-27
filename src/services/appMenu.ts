@@ -24,6 +24,7 @@ export interface AppMenuHandlers {
   onToggleSidebar: () => void
   onToggleToc: () => void
   onBackToLibrary: () => void
+  onOpenSettings: () => void
   onShowShortcuts: () => void
 }
 
@@ -68,6 +69,13 @@ export async function installAppMenu(
     text: 'oread',
     items: [
       await PredefinedMenuItem.new({ item: { About: null }, text: '关于 oread' }),
+      await sep(),
+      await MenuItem.new({
+        id: 'settings',
+        text: '设置…',
+        accelerator: 'CmdOrCtrl+,',
+        action: () => runShortcutOnce('settings', handlers.onOpenSettings),
+      }),
       await sep(),
       await PredefinedMenuItem.new({ item: 'Services' }),
       await sep(),
@@ -182,4 +190,4 @@ export async function installAppMenu(
 }
 
 /** 帮助菜单里展示的快捷键一览（与菜单 accelerator 保持一致） */
-export const SHORTCUT_HINT = '⌘O 导入 · ⌘\\ 侧边栏 · ⌘⇧T 目录 · Esc 返回书架'
+export const SHORTCUT_HINT = '⌘O 导入 · ⌘\\ 侧边栏 · ⌘, 设置 · ⌘⇧T 目录 · Esc 返回书架'

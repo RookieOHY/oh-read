@@ -11,7 +11,7 @@
  */
 
 /** 目前支持的全局动作（与原生菜单项一一对应） */
-export type ShortcutAction = 'import' | 'sidebar' | 'toc'
+export type ShortcutAction = 'import' | 'sidebar' | 'toc' | 'settings'
 
 /** 去重窗口：短于人手连按间隔，又足够覆盖两条通道的派发时差 */
 const DEDUPE_MS = 300
@@ -29,6 +29,7 @@ export function shortcutFromEvent(e: {
   if (key === 'o' && !e.shiftKey) return 'import'
   if (e.key === '\\' && !e.shiftKey) return 'sidebar'
   if (key === 't' && e.shiftKey) return 'toc'
+  if (key === ',' && !e.shiftKey) return 'settings'
   return null
 }
 

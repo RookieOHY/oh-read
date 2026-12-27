@@ -4,7 +4,7 @@
  * 布局：
  *   - 顶部标题 + 视图切换（封面网格 / 列表）
  *   - 阅读概览：继续阅读主卡片 + 本周阅读 / 累计阅读统计（A 方案主结构）
- *   - 筛选胶囊：全部 / 在读 / 已完成 / 未读
+ *   - 筛选胶囊：全部 / 在读 / 读完 / 未读
  *   - 全部书籍：封面网格（B 方案 2:3 封面 + 封面底部进度线）
  *     或可切换的列表视图（C 方案：一行一本）
  *
@@ -69,7 +69,7 @@ const LONG_PRESS_TOLERANCE = 10
 const FILTER_OPTIONS: { value: LibraryFilter; label: string }[] = [
   { value: 'all', label: '全部' },
   { value: 'reading', label: '在读' },
-  { value: 'finished', label: '已完成' },
+  { value: 'finished', label: '读完' },
   { value: 'unread', label: '未读' },
 ]
 
@@ -811,7 +811,9 @@ export default function Library({ books, onOpen, onDelete, onGroup }: Props) {
           <span>点击左上角「+」或把 EPUB / TXT / CBZ 文件拖进窗口开始阅读</span>
         </div>
       ) : visibleBooks.length === 0 ? (
-        <div className="shelf-empty">这个筛选下还没有书</div>
+        <div className="shelf-empty">
+          <p>还没有{FILTER_OPTIONS.find(o => o.value === filter)?.label}的书</p>
+        </div>
       ) : view === 'grid' ? (
         <div className="shelf-grid">
           {visibleBooks.map(book => (

@@ -60,32 +60,42 @@ export type IconName =
   | 'bookOpen'
   /** 排版胶囊：单页/双页（Lucide `columns-2`） */
   | 'columns2'
+  /** 设置页分类：外观 / 快捷键 / 存储 */
+  | 'appearance'
+  | 'keyboard'
+  | 'storage'
 
 const iconPaths: Record<IconName, ReactNode> = {
+  /** 书架：搁板上立着两本书 + 一本斜靠的书 */
   books: (
     <>
-      <rect x="3" y="4" width="14" height="16" rx="2" />
-      <path d="M7 4v16" />
+      <path d="M3 20h18" />
+      <rect x="5" y="4" width="4" height="16" rx="1" />
+      <rect x="11" y="7" width="4" height="13" rx="1" />
+      <path d="M17 19.5l2-8 2 .5-2 8z" />
     </>
   ),
+  /** 正在阅读：摊开的书，右页夹一枚书签（表示读了一半） */
   reading: (
     <>
-      <path d="M3 5.5A2.5 2.5 0 0 1 5.5 3H11v16H5.5A2.5 2.5 0 0 0 3 21.5z" />
-      <path d="M21 5.5A2.5 2.5 0 0 0 18.5 3H13v16h5.5a2.5 2.5 0 0 1 2.5 2.5z" />
+      <path d="M3 6a2 2 0 0 1 2-2h6v15H5a2 2 0 0 0-2 2z" />
+      <path d="M21 6a2 2 0 0 0-2-2h-6v15h6a2 2 0 0 1 2 2z" />
+      <path d="M15.5 4v6l1.75-1.4L19 10V4" />
     </>
   ),
+  /** 书单：书签 + 右侧条目列表 */
   lists: (
     <>
-      <path d="M9 6h12M9 12h12M9 18h12" />
-      <circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none" />
-      <circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none" />
-      <circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none" />
+      <path d="M5 5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v15l-4-3-4 3z" />
+      <path d="M16 7h5M16 12h5M16 17h3" />
     </>
   ),
+  /** 设置：线宽与导航图标一致的简化齿轮 */
   settings: (
     <>
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.12.4.5.7.94.7H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.3z" />
+      <circle cx="12" cy="12" r="6.3" />
+      <circle cx="12" cy="12" r="2.6" />
+      <path d="M12 2.8v2.9M12 18.3v2.9M2.8 12h2.9M18.3 12h2.9M5.5 5.5l2 2M16.5 16.5l2 2M18.5 5.5l-2 2M7.5 16.5l-2 2" />
     </>
   ),
   plus: <path d="M12 5v14M5 12h14" />,
@@ -291,6 +301,25 @@ const iconPaths: Record<IconName, ReactNode> = {
     </>
   ),
   /** 单页/双页：Lucide `columns-2` */
+  appearance: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none" />
+    </>
+  ),
+  keyboard: (
+    <>
+      <rect x="3" y="6" width="18" height="12" rx="2.5" />
+      <path d="M7 10h.01M10.5 10h.01M14 10h.01M17.5 10h.01M8 14h8" />
+    </>
+  ),
+  storage: (
+    <>
+      <ellipse cx="12" cy="5.5" rx="7" ry="2.8" />
+      <path d="M5 5.5v6c0 1.55 3.13 2.8 7 2.8s7-1.25 7-2.8v-6" />
+      <path d="M5 11.5v6c0 1.55 3.13 2.8 7 2.8s7-1.25 7-2.8v-6" />
+    </>
+  ),
   columns2: (
     <>
       <rect width="18" height="18" x="3" y="3" rx="2" />

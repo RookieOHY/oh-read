@@ -315,6 +315,16 @@ export async function listAnnotations(hash: string): Promise<Annotation[]> {
   return (list ?? []).filter(isUsableAnnotation)
 }
 
+/** 读取全部书的标注（设置页统计与备份导出用） */
+export async function listAllAnnotations(): Promise<Annotation[]> {
+  const list = await withStore<Annotation[]>(
+    ANNOTATION_STORE,
+    'readonly',
+    store => store.getAll(),
+  )
+  return (list ?? []).filter(isUsableAnnotation)
+}
+
 /** 删除单条标注（改错、清笔记用） */
 export async function deleteAnnotationRecord(id: string): Promise<void> {
   await withStore(ANNOTATION_STORE, 'readwrite', store => store.delete(id))

@@ -22,9 +22,10 @@ import { getBook, listBooks } from './core/Storage'
 import { formatError } from './core/errors'
 import { importFiles, summarizeImport, type ImportResult } from './services/importService'
 import { removeBook, restoreBooks, type PendingDelete } from './services/deleteService'
-import { installAppMenu, SHORTCUT_HINT, type AppMenuHandle } from './services/appMenu'
+import { installAppMenu, type AppMenuHandle } from './services/appMenu'
 import { runShortcutOnce, shortcutFromEvent } from './core/shortcuts'
 import Library from './components/Library'
+import Settings, { type SettingsTab } from './components/Settings'
 import ReaderView from './components/Reader/ReaderView'
 import Toast, { toastDuration, type ToastState } from './components/Toast'
 import { Icon } from './components/Icons'
@@ -64,6 +65,8 @@ export default function App() {
   const [readingBook, setReadingBook] = useState<BookRecord | null>(null)
   /** 阅读视图的目录抽屉开关（提升到 App：原生菜单 ⌘⇧T 也要能切换它） */
   const [tocOpen, setTocOpen] = useState(false)
+  /** 设置页当前分段（原生菜单「键盘快捷键」可直接落到快捷键分段） */
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance')
   /**
    * 软删除暂存区：被删除的书籍记录暂存（与 undo toast 同生命周期）。
    * 记录已从数据库移除，撤销窗口内若不恢复，超时后 Blob 由垃圾回收，
@@ -196,6 +199,17 @@ export default function App() {
     setTocOpen(false)
   }, [])
 
+  /** 打开设置页：从阅读视图进来时先退出阅读（卸载 cleanup 会补写进度） */
+  const openSettings = useCallback(
+    (tab?: SettingsTab) => {
+      if (tab) setSettingsTab(tab)
+      setReadingBook(null)
+      setTocOpen(false)
+      setActive('settings')
+    },
+    [],
+  )
+
   /** 切换侧边栏并记住偏好 */
   const toggleSidebar = useCallback(() => {
     setSidebarOpen(open => {
@@ -219,7 +233,8 @@ export default function App() {
         onToggleSidebar: toggleSidebar,
         onToggleToc: () => setTocOpen(open => !open),
         onBackToLibrary: closeReader,
-        onShowShortcuts: () => setToast({ kind: 'info', text: SHORTCUT_HINT }),
+        onOpenSettings: () => openSettings(),
+        onShowShortcuts: () => openSettings('shortcuts'),
       },
       menuStateRef.current,
     ).then(installed => {
@@ -236,7 +251,7 @@ export default function App() {
       handle?.dispose()
       menuRef.current = null
     }
-  }, [toggleSidebar, closeReader])
+  }, [toggleSidebar, closeReader, openSettings])
 
   // 界面状态 → 菜单文案/可用性（显示/隐藏侧边栏、目录与返回书架的启用态）
   useEffect(() => {
@@ -256,12 +271,13 @@ export default function App() {
       runShortcutOnce(action, () => {
         if (action === 'import') fileInputRef.current?.click()
         else if (action === 'sidebar') toggleSidebar()
+        else if (action === 'settings') openSettings()
         else setTocOpen(open => !open)
       })
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [readingBook, toggleSidebar])
+  }, [readingBook, toggleSidebar, openSettings])
 
   return (
     <div className="app">
@@ -382,6 +398,12 @@ export default function App() {
                   </p>
                 </div>
               )
+            ) : active === 'settings' ? (
+              <Settings
+                books={books}
+                tab={settingsTab}
+                onNotify={text => setToast({ kind: 'info', text })}
+              />
             ) : (
               (() => {
                 const current = PLACEHOLDERS[active] ?? PLACEHOLDERS.reading

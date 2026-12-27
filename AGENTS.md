@@ -19,7 +19,8 @@
 - 标题栏交通灯由原生 `trafficLightPosition` 垂直居中，左侧留白用 `--traffic-gutter`，不要写死像素。
 - **命令的家是原生菜单栏**（`src/services/appMenu.ts`），标题栏只留高频入口：书架＝侧边栏切换 + 添加；阅读视图不渲染 App 标题栏，由 `reader-bar` 顶到窗口上沿承载交通灯。
 - 字体中的「霞鹜文楷」是内置字体（`lxgw-wenkai-screen-webfont` 1.7.0，OFL-1.1），文件放 `public/fonts/lxgw-wenkai-screen/`，@font-face 原文在 `src/core/lxgwWenkaiScreenCss.ts`（TS 模块而非 `?raw` 导入，否则 Vitest 拿不到内容）。只在选中该字体时注入 97 个 woff2 分片，按 `unicode-range` 惰性加载；地址要补成基于页面 origin 的绝对地址，因为章节正文在 blob iframe 里相对路径会失效。
-- 快捷键：⌘O 导入、⌘\ 侧边栏、⌘⇧T 目录、Esc 关排版弹出层/目录/返回书架。原生菜单 accelerator 与 JS keydown 双通道并存，必须经 `core/shortcuts.ts` 的 `runShortcutOnce` 去重。
+- 快捷键：⌘O 导入、⌘\ 侧边栏、⌘, 打开设置、⌘⇧T 目录、Esc 关排版弹出层/目录/返回书架。原生菜单 accelerator 与 JS keydown 双通道并存，必须经 `core/shortcuts.ts` 的 `runShortcutOnce` 去重。
+- 设置页（`Settings/index.tsx`）：单页纵向三段（外观 / 快捷键 / 存储和备份），内容限宽 1040px，外观段为「阅读排版默认值」主卡 + 右侧两张小卡；改动即时生效、无保存按钮。外观只展示「跟随系统」不提供主题切换，排版默认值与阅读页胶囊共用 `oread.typography.v1` / `oread.pageLayout.v1`。存储和备份的 JSON 备份只含 `oread.*` 偏好与标注（`core/backup.ts`），不含书籍文件本体；清除统计只删 `oread.stats.*`。
 - 自定义 app menu 时**必须保留「编辑」子菜单**（拷贝/粘贴/全选预定义项），否则 WKWebView 里复制/全选会失效。
 - 阅读进度补写放在 `ReaderView` 卸载 cleanup 里，保证任何退出路径（按钮/Esc/菜单）都不丢进度。
 - 阅读页正文跟随系统深色：`core/readerTheme.ts` 把样式注入 foliate 的 `renderer.setStyles()`（样式自带 `@media (prefers-color-scheme: dark)`，每章 load 时调用即可），页边底色用 `foliate-paginator::part(filter)` 兜底。这两处硬编码的 `#1d1d1f` / `#f5f5f7` 必须与 `--bg-window` / `--text-primary` 的暗色值保持一致。

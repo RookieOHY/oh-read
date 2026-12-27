@@ -295,6 +295,20 @@ export function loadAllStats(): Record<string, BookReadingStats> {
 }
 
 /** 读取每日阅读统计（坏条目跳过） */
+/** 清空全部阅读统计（每本累计 + 每日汇总）；不影响书籍、进度与标注 */
+export function clearAllStats(): void {
+  try {
+    const keys: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (key && key.startsWith('oread.stats.')) keys.push(key)
+    }
+    for (const key of keys) localStorage.removeItem(key)
+  } catch (err) {
+    console.warn('清除阅读统计失败：', err)
+  }
+}
+
 export function loadDailyStats(): DailyReadingStats {
   try {
     const raw = localStorage.getItem(DAILY_STATS_KEY)
