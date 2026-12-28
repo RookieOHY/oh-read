@@ -11,8 +11,8 @@
 
 export const FAN_CARD_W = 132
 export const FAN_CARD_H = 198
-/** 舞台高度：扇形区 + 文件夹 + 名称区 */
-export const FAN_STAGE_H = 470
+/** 舞台高度：扇形区 + 文件夹（书名已印在文件夹表面，底部只留少量呼吸空间） */
+export const FAN_STAGE_H = 448
 /** 扇形最多展示的封面数（其余通过“管理书籍”查看） */
 export const FAN_MAX_SHOWN = 8
 /** 扇形最外侧倾角（度） */
@@ -32,6 +32,14 @@ export const FAN_SELECTED_SCALE = 1.28
 export const FAN_FOLDER_TOP = 285
 export const FAN_FOLDER_W = 260
 export const FAN_FOLDER_H = 142
+/** 合拢时封面只有顶部露出一截（FAN_CLOSED_CENTER_Y - FAN_CARD_H / 2 到 FAN_FOLDER_TOP 的距离） */
+export const FAN_CLOSED_PEEK = 54
+/**
+ * 网格里的紧凑文件夹卡片：只摆合拢态的文件夹 + 露头的封面，
+ * 不再为扇形预留上方空白；点击后由聚焦展示层放大并展开扇形。
+ */
+export const COMPACT_STAGE_H = 214
+export const COMPACT_FOLDER_TOP = 66
 
 export interface FanSlot {
   /** 相对舞台水平中线的位移 */

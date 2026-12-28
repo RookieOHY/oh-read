@@ -309,6 +309,8 @@ function BookFeatureCard({
 }) {
   const press = useLongPressSelection(selectionMode, () => onLongPress(book))
   const [palette, setPalette] = useState<CoverPalette>(DEFAULT_COVER_PALETTE)
+  /** 封面主色提取完成后再淡入，避免卡片先闪一下品牌紫再跳到主色 */
+  const [paletteReady, setPaletteReady] = useState(false)
   const ringGradientId = `feature-ring-${useId().replace(/:/g, '')}`
   const status = bookReadingStatus(progress)
   const hasProgress = progress != null && progress > 0.001
@@ -322,7 +324,7 @@ function BookFeatureCard({
 
   return (
     <div
-      className={`feature-card${selected ? ' selected' : ''}`}
+      className={`feature-card${selected ? ' selected' : ''}${paletteReady ? ' palette-ready' : ''}`}
       role="button"
       tabIndex={0}
       aria-pressed={selectionMode ? selected : undefined}
@@ -332,7 +334,6 @@ function BookFeatureCard({
           : `打开《${book.title}》`
       }
       title={selectionMode ? book.title : `${book.title}（长按选择）`}
-      style={{ background: buildCoverBackdrop(palette) }}
       onClick={handleClick}
       onContextMenu={e => onContextMenu(e, book)}
       onPointerDown={press.onPointerDown}
@@ -348,6 +349,11 @@ function BookFeatureCard({
         }
       }}
     >
+      <div
+        className="feature-card-tone"
+        style={{ background: buildCoverBackdrop(palette) }}
+        aria-hidden="true"
+      />
       <div className="feature-card-head">
         <div className="feature-card-title" title={book.title}>{book.title}</div>
         <div className="feature-card-author">
@@ -360,7 +366,10 @@ function BookFeatureCard({
         book={book}
         alt={book.title}
         className="feature-card-cover"
-        onPalette={value => setPalette(value)}
+        onPalette={value => {
+          setPalette(value)
+          setPaletteReady(true)
+        }}
       >
         {pinned && !selected && (
           <span className="book-pin" role="img" aria-label="已置顶">
@@ -948,7 +957,7 @@ export default function Library({ books, onOpen, onDelete, onGroup, onNotify }: 
   const heroBook = heroBooks[heroIdx] ?? null
   /*
    * 两侧相邻封面：>=3 本时首尾循环；只有 2 本时不循环 ——
-   * 否则左右两侧会露出同一本书、两个箭头指向同一本，所以到边界时把该侧箭头置灰。
+   * 否则左右两侧会露出同一本书，所以到边界时只保留有相邻书的一侧。
    */
   const heroLoops = heroBooks.length >= 3
   const canHeroPrev = heroBooks.length > 1 && (heroLoops || heroIdx > 0)
@@ -1188,29 +1197,6 @@ export default function Library({ books, onOpen, onDelete, onGroup, onNotify }: 
               )}
 
             </div>
-
-            {heroBooks.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  className="hero-nav prev"
-                  aria-label="上一本"
-                  disabled={!canHeroPrev}
-                  onClick={() => stepHero(-1)}
-                >
-                  <Icon name="chevronLeft" size={17} strokeWidth={1.75} />
-                </button>
-                <button
-                  type="button"
-                  className="hero-nav next"
-                  aria-label="下一本"
-                  disabled={!canHeroNext}
-                  onClick={() => stepHero(1)}
-                >
-                  <Icon name="chevron" size={17} strokeWidth={1.75} />
-                </button>
-              </>
-            )}
 
             {heroBooks.length > 1 && (
               <div className="hero-dots" role="tablist" aria-label="轮播位置">

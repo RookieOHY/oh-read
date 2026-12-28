@@ -14,7 +14,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, FocusEvent } from 'react'
 import type { BookMetaLite } from '../../core/Book'
-import { MAX_FOLDER_TRANSPARENCY, type BookList } from '../../core/bookLists'
+import type { BookList } from '../../core/bookLists'
+import { folderInkFor, folderPaletteFor } from '../../core/folderPalette'
 import {
   computeFanSlots,
   FAN_FOLDER_H,
@@ -27,6 +28,7 @@ import {
 } from '../../core/fanLayout'
 import { Icon } from '../Icons'
 import BookCover from '../BookCover'
+import { usePrefersDark } from './usePrefersDark'
 
 interface Props {
   list: BookList
@@ -36,9 +38,8 @@ interface Props {
   open: boolean
   /** 当前飞到中央的书籍 id（属于本舞台时才有值） */
   selectedBookId: string | null
-  /** 文件夹玻璃透明度（0 = 不透明，越大越透），每个文件夹底边的横线都能调 */
+  /** 文件夹玻璃透明度（全局配置，0 = 不透明，越大越透；在设置页里选档位） */
   transparency: number
-  onTransparencyChange: (value: number) => void
   onToggleOpen: () => void
   onSelectBook: (bookId: string) => void
   onDeselectBook: () => void
@@ -54,7 +55,6 @@ export default function BookListStage({
   open,
   selectedBookId,
   transparency,
-  onTransparencyChange,
   onToggleOpen,
   onSelectBook,
   onDeselectBook,
@@ -108,10 +108,24 @@ export default function BookListStage({
     [fanBooks.length, stageWidth, open],
   )
 
-  // 选中时把焦点移到「开始阅读」，键盘用户可直接回车进入阅读
+  /** 上一张被选中的封面：取消选中后把焦点还给它（Esc 返回扇形时焦点不落到 body） */
+  const lastSelectedRef = useRef<string | null>(null)
+
+  // 选中时把焦点移到「开始阅读」，键盘用户可直接回车进入阅读；取消选中时焦点回到那张封面
   useEffect(() => {
-    if (hasSelected) openBtnRef.current?.focus({ preventScroll: true })
-  }, [hasSelected])
+    if (selectedBook) {
+      lastSelectedRef.current = selectedBook.id
+      openBtnRef.current?.focus({ preventScroll: true })
+      return
+    }
+    const previous = lastSelectedRef.current
+    if (!previous) return
+    lastSelectedRef.current = null
+    const card = Array.from(
+      stageRef.current?.querySelectorAll<HTMLButtonElement>('.bl-card') ?? [],
+    ).find(el => el.dataset.bookId === previous)
+    card?.focus({ preventScroll: true })
+  }, [selectedBook])
 
   // 菜单打开时：Esc 关闭、点击别处关闭
   useEffect(() => {
@@ -153,6 +167,11 @@ export default function BookListStage({
   }
 
   const moreCount = listBooks.length - fanBooks.length
+  /** 每个书单按 id 稳定取一套颜色（橙 / 紫 / 银白 / 深色玻璃…） */
+  const palette = useMemo(() => folderPaletteFor(list.id), [list.id])
+  const prefersDark = usePrefersDark()
+  /** 文字颜色按「玻璃叠在当前主题底色上的实际颜色」选，深浅都读得清 */
+  const folderInk = folderInkFor(palette, transparency, prefersDark)
 
   return (
     <section
@@ -165,6 +184,11 @@ export default function BookListStage({
           height: FAN_STAGE_H,
           // 本文件夹自己的透明度（0~90）：写在舞台上，只影响这一个文件夹的玻璃
           '--bl-transparency': transparency,
+          // 本文件夹的随机配色（按书单 id 稳定）与墨色
+          '--bl-tint-from': palette.from,
+          '--bl-tint-to': palette.to,
+          '--bl-ink': folderInk.ink,
+          '--bl-ink-shadow': folderInk.shadow,
           // 文件夹几何由 core/fanLayout 统一提供，样式里不再重复魔法数
           '--folder-top': `${FAN_FOLDER_TOP}px`,
           '--folder-w': `${FAN_FOLDER_W}px`,
@@ -180,7 +204,7 @@ export default function BookListStage({
         const target = e.target as HTMLElement
         if (
           target.closest(
-            '.bl-card, .bl-folder-front, .bl-transparency, .bl-detail, .bl-meta, .bl-menu, .bl-selected-close',
+            '.bl-card, .bl-folder-front, .bl-detail, .bl-meta, .bl-menu, .bl-selected-close',
           )
         ) {
           return
@@ -209,6 +233,7 @@ export default function BookListStage({
               key={book.id}
               type="button"
               className={`bl-card${isSelected ? ' selected' : ''}`}
+              data-book-id={book.id}
               style={style}
               aria-label={`《${book.title}》`}
               title={book.title}
@@ -245,46 +270,20 @@ export default function BookListStage({
         }}
       >
         <span className="bl-folder-tab" aria-hidden="true" />
-      </button>
-
-      {/*
-       * 文件夹底边的横线本身就是透明度滑杆：
-       * 拖动它调节玻璃透明度（所有文件夹同步），不触发文件夹展开 / 收起。
-       */}
-      <div
-        className="bl-transparency"
-        style={
-          {
-            '--bl-fill': `${(transparency / MAX_FOLDER_TRANSPARENCY) * 100}%`,
-          } as CSSProperties
-        }
-        onClick={e => e.stopPropagation()}
-        onPointerDown={e => e.stopPropagation()}
-      >
-        <span className="bl-transparency-tip" aria-hidden="true">
-          透明度 {transparency}%
-        </span>
-        <input
-          type="range"
-          min={0}
-          max={MAX_FOLDER_TRANSPARENCY}
-          step={1}
-          value={transparency}
-          aria-label="文件夹透明度"
-          aria-valuetext={`${transparency}%`}
-          onChange={e => onTransparencyChange(Number(e.target.value))}
-        />
-      </div>
-
-      {/* 名称 + 书籍数量 + 管理菜单 */}
-      <div className="bl-meta" ref={menuRef}>
-        <div className="bl-meta-text">
-          <span className="bl-name" title={list.name}>{list.name}</span>
-          <span className="bl-count">
+        {/* 参考图式排版：书名与本数直接印在文件夹表面（在按钮内部，不拦点击） */}
+        <span className="bl-folder-text" aria-hidden="true">
+          <span className="bl-folder-name" title={list.name}>{list.name}</span>
+          <span className="bl-folder-count">
             {listBooks.length} 本书
             {moreCount > 0 ? ` · 前 ${fanBooks.length} 本` : ''}
           </span>
-        </div>
+        </span>
+        {/* 参考图左下角的小分类标签 */}
+        <span className="bl-folder-tag" aria-hidden="true">书单</span>
+      </button>
+
+      {/* 管理菜单（⋯）：贴在文件夹右上角，悬停 / 聚焦时显现 */}
+      <div className="bl-meta" ref={menuRef}>
         <button
           type="button"
           className="bl-more"

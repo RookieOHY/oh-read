@@ -1,8 +1,9 @@
 /**
- * 标注（马克笔 / 波浪线 / 直线 / 笔记）的状态、绘制与选区交互
+ * 标注（马克笔 / 荧光笔 / 波浪线 / 直线 / 虚线 / 笔记）的状态、绘制与选区交互
  *
  * 交互参照微信读书的选中工具栏：
- *   选中文字 → 弹出「复制 / 马克笔 / 波浪线 / 直线 / 写想法 / AI问书」
+ *   选中文字 → 弹出「复制 / 高亮 / 波浪线 / 下划线 / 写想法 / AI问书」
+ *   高亮展开马克笔 / 荧光笔，下划线展开直线 / 虚线
  *   点画笔 → 把选区落成一条标注并立刻画到书页上
  *   点「写想法」→ 先落一条马克笔，再打开笔记面板
  *   点已有标注 → 打开笔记面板（可写笔记 / 删除）
@@ -192,16 +193,23 @@ function selectionGeometry(view: FoliateViewLike, range: Range): SelectionGeomet
 function drawFuncFor(style: AnnotationStyle | undefined) {
   if (style === 'squiggly') return Overlayer.squiggly
   if (style === 'underline') return Overlayer.underline
+  if (style === 'dashed') return Overlayer.dashed
+  if (style === 'highlighter') return Overlayer.highlighter
   return Overlayer.highlight
 }
 
-/** 直线 / 波浪线的绘制参数：把章节当前 writing-mode 交给 foliate 决定横画还是竖画 */
+/**
+ * 各画笔的绘制参数。
+ * 荧光笔与线条类都要把章节当前 writing-mode 交给 foliate 决定横画还是竖画；
+ * 马克笔铺整条行盒，不需要方向。
+ */
 export function annotationDrawOptions(
   style: AnnotationStyle | undefined,
   color: string,
   writingMode?: string,
 ): Record<string, unknown> {
   if (style === 'marker' || style == null) return { color }
+  if (style === 'highlighter') return { color, writingMode }
   return { color, width: 2, writingMode }
 }
 

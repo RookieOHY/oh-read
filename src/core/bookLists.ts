@@ -24,10 +24,18 @@ export const BOOK_LISTS_STORAGE_KEY = 'oread.bookLists.v1'
 /** 书单名长度上限（按字符计） */
 export const BOOK_LIST_NAME_MAX = 40
 
-/** 文件夹透明度偏好（0 = 完全不透明，90 = 很透） */
+/** 书单文件夹透明度：全局偏好（设置页「外观 → 书单文件夹」里选档位；0 = 不透明，越大越透） */
 export const BOOK_LIST_FOLDER_STORAGE_KEY = 'oread.bookListFolder.v1'
 export const DEFAULT_FOLDER_TRANSPARENCY = 45
-export const MAX_FOLDER_TRANSPARENCY = 90
+export const MAX_FOLDER_TRANSPARENCY = 70
+
+/** 设置页的离散档位（默认值 45 即「适中」，与旧滑杆默认一致） */
+export const FOLDER_TRANSPARENCY_STEPS: readonly { value: number; label: string }[] = [
+  { value: 0, label: '不透明' },
+  { value: 25, label: '微透' },
+  { value: 45, label: '适中' },
+  { value: 70, label: '通透' },
+]
 
 /** 生成书单 id：优先随机 UUID，退化到时间戳 + 随机串 */
 function newListId(): string {
@@ -229,9 +237,47 @@ export function normalizeFolderTransparency(input: unknown): number {
   return Math.min(MAX_FOLDER_TRANSPARENCY, Math.max(0, Math.round(value)))
 }
 
+/** 吸附到最近的预设档位，保证设置页永远有一个选项处于选中态 */
+export function snapFolderTransparency(value: unknown): number {
+  const clean = normalizeFolderTransparency(value)
+  let best = FOLDER_TRANSPARENCY_STEPS[0].value
+  for (const step of FOLDER_TRANSPARENCY_STEPS) {
+    if (Math.abs(step.value - clean) < Math.abs(best - clean)) best = step.value
+  }
+  return best
+}
+
+/**
+ * 读取全局文件夹透明度。
+ *
+ * 兼容旧数据：这里历史上存过单个数字，也存过「按书单 id 的映射」
+ * （{ "*": 45, "list-1": 75 }）。现在只保留一个全局值：优先取 "*"，
+ * 否则取映射里的第一个有效数字，再吸附到最近的档位。
+ */
 export function loadFolderTransparency(): number {
   try {
-    return normalizeFolderTransparency(localStorage.getItem(BOOK_LIST_FOLDER_STORAGE_KEY))
+    const raw = localStorage.getItem(BOOK_LIST_FOLDER_STORAGE_KEY)
+    if (raw == null || raw.trim() === '') return DEFAULT_FOLDER_TRANSPARENCY
+    let parsed: unknown = raw
+    try {
+      parsed = JSON.parse(raw)
+    } catch {
+      // 旧版可能直接存了纯数字字符串
+    }
+    let value: unknown = parsed
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const map = parsed as Record<string, unknown>
+      value =
+        map['*'] ??
+        Object.values(map).find(
+          entry => typeof entry === 'number' || typeof entry === 'string',
+        )
+    }
+    return snapFolderTransparency(
+      typeof value === 'number' || typeof value === 'string'
+        ? value
+        : DEFAULT_FOLDER_TRANSPARENCY,
+    )
   } catch {
     return DEFAULT_FOLDER_TRANSPARENCY
   }
@@ -241,7 +287,7 @@ export function saveFolderTransparency(value: number): void {
   try {
     localStorage.setItem(
       BOOK_LIST_FOLDER_STORAGE_KEY,
-      String(normalizeFolderTransparency(value)),
+      String(snapFolderTransparency(value)),
     )
   } catch (err) {
     console.warn('书单文件夹透明度保存失败：', err)
@@ -249,84 +295,63 @@ export function saveFolderTransparency(value: number): void {
 }
 
 /**
- * 每个文件夹（书单）独立记录自己的透明度：{ [listId]: 0~90 }。
- *
- * 旧版本存的是单个数字（所有文件夹联动），读取时收进 `LEGACY_DEFAULT_KEY`，
- * 作为还没单独调过的文件夹的默认值；一旦拖动某个文件夹的滑杆，就只改它自己的条目。
+ * 书单文件夹样式（设置页「外观 → 书单文件夹 → 样式」里选，全局记忆）：
+ *   - archive 档案紫（默认）：视频同款版式的竖版产品紫档案夹（#7a2fa8 → #4c1d70），白色书页滑出 / 翻面
+ *   - glass   磨砂玻璃：带书封扇形的半透明玻璃文件夹（旧样式，保留可切换）
  */
-export type FolderTransparencyMap = Record<string, number>
+export type FolderStyle = 'archive' | 'glass'
 
-/** 旧版全局透明度迁移后占用的保留键（不是真实书单 id） */
-export const LEGACY_DEFAULT_KEY = '*'
+export const FOLDER_STYLE_STORAGE_KEY = 'oread.bookListStyle.v1'
+export const DEFAULT_FOLDER_STYLE: FolderStyle = 'archive'
 
-/** 清洗透明度映射：只保留值为数字 / 数字字符串的条目并规范化范围 */
-export function normalizeFolderTransparencyMap(input: unknown): FolderTransparencyMap {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return {}
-  const out: FolderTransparencyMap = {}
-  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
-    const id = key.trim()
-    if (!id) continue
-    if (typeof value !== 'number' && typeof value !== 'string') continue
-    const numeric = typeof value === 'number' ? value : value.trim() === '' ? NaN : Number(value)
-    if (!Number.isFinite(numeric)) continue
-    out[id] = normalizeFolderTransparency(numeric)
-  }
-  return out
-}
+export const FOLDER_STYLE_OPTIONS: readonly { value: FolderStyle; label: string }[] = [
+  { value: 'archive', label: '档案紫' },
+  { value: 'glass', label: '磨砂玻璃' },
+]
 
-/** 读取每个文件夹的透明度映射；兼容旧版存单个数字的情况 */
-export function loadFolderTransparencyMap(): FolderTransparencyMap {
-  try {
-    const raw = localStorage.getItem(BOOK_LIST_FOLDER_STORAGE_KEY)
-    if (!raw) return {}
-    const parsed: unknown = JSON.parse(raw)
-    if (typeof parsed === 'number' || typeof parsed === 'string') {
-      return { [LEGACY_DEFAULT_KEY]: normalizeFolderTransparency(parsed) }
+/** 规范化文件夹样式：未知 / 非法值一律回落默认（档案紫） */
+export function normalizeFolderStyle(input: unknown): FolderStyle {
+  let value: unknown = input
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (trimmed === 'glass' || trimmed === 'archive') return trimmed
+    try {
+      value = JSON.parse(trimmed)
+    } catch {
+      // 不合法 JSON 走默认
+      return DEFAULT_FOLDER_STYLE
     }
-    return normalizeFolderTransparencyMap(parsed)
-  } catch {
-    return {}
+    if (value === 'glass' || value === 'archive') return value
   }
+  if (value && typeof value === 'object' && 'style' in value) {
+    const style = (value as { style?: unknown }).style
+    if (style === 'glass' || style === 'archive') return style
+  }
+  return DEFAULT_FOLDER_STYLE
 }
 
-export function saveFolderTransparencyMap(map: FolderTransparencyMap): void {
+/** 读取全局文件夹样式；没存过或坏数据 → 档案紫 */
+export function loadFolderStyle(): FolderStyle {
   try {
-    localStorage.setItem(BOOK_LIST_FOLDER_STORAGE_KEY, JSON.stringify(map))
-  } catch (err) {
-    console.warn('书单文件夹透明度保存失败：', err)
+    const raw = localStorage.getItem(FOLDER_STYLE_STORAGE_KEY)
+    if (raw == null) return DEFAULT_FOLDER_STYLE
+    let parsed: unknown = raw
+    try {
+      parsed = JSON.parse(raw)
+    } catch {
+      parsed = raw
+    }
+    return normalizeFolderStyle(parsed)
+  } catch {
+    return DEFAULT_FOLDER_STYLE
   }
 }
 
-/** 某个书单当前生效的透明度：自己的条目 → 旧版全局值 → 默认值 */
-export function resolveFolderTransparency(
-  map: FolderTransparencyMap,
-  listId: string,
-): number {
-  const own = map[listId]
-  if (own != null) return normalizeFolderTransparency(own)
-  const legacy = map[LEGACY_DEFAULT_KEY]
-  if (legacy != null) return normalizeFolderTransparency(legacy)
-  return DEFAULT_FOLDER_TRANSPARENCY
-}
-
-/** 只修改指定书单的透明度（不联动其它文件夹）；值没变时返回原引用 */
-export function setFolderTransparency(
-  map: FolderTransparencyMap,
-  listId: string,
-  value: number,
-): FolderTransparencyMap {
-  const clean = normalizeFolderTransparency(value)
-  if (resolveFolderTransparency(map, listId) === clean && map[listId] != null) return map
-  return { ...map, [listId]: clean }
-}
-
-/** 删除书单时清掉它的透明度条目；不存在时返回原引用 */
-export function removeFolderTransparency(
-  map: FolderTransparencyMap,
-  listId: string,
-): FolderTransparencyMap {
-  if (map[listId] == null) return map
-  const next = { ...map }
-  delete next[listId]
-  return next
+/** 写入全局文件夹样式（存 JSON 字符串，便于备份与旧数据兼容判断） */
+export function saveFolderStyle(style: FolderStyle): void {
+  try {
+    localStorage.setItem(FOLDER_STYLE_STORAGE_KEY, JSON.stringify(normalizeFolderStyle(style)))
+  } catch (err) {
+    console.warn('书单文件夹样式保存失败：', err)
+  }
 }

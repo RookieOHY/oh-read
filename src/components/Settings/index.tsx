@@ -5,7 +5,7 @@
  * 三个分组的体量都不大，一屏滚动比来回切标签更直观。
  *
  * - 外观：阅读排版默认值（按中 / 西文各存一组，与阅读页排版胶囊同源）
- *          + 明暗跟随系统说明 + 书架默认视图
+ *          + 明暗跟随系统说明 + 书架默认视图 + 书单文件夹样式（档案紫 / 磨砂玻璃）与透明度档位
  * - 快捷键：按「全局 / 阅读页」分组的只读一览
  * - 存储和备份：本机占用与书库计数、JSON 备份导出 / 导入、清除阅读统计
  *
@@ -39,6 +39,23 @@ import {
   savePageLayout,
   type PageLayout,
 } from '../../core/pageLayout'
+import {
+  FOLDER_STYLE_OPTIONS,
+  FOLDER_TRANSPARENCY_STEPS,
+  loadFolderStyle,
+  loadFolderTransparency,
+  saveFolderStyle,
+  saveFolderTransparency,
+  type FolderStyle,
+} from '../../core/bookLists'
+import {
+  loadNotebookPalette,
+  NOTEBOOK_PALETTE_OPTIONS,
+  saveNotebookPalette,
+  type NotebookColorId,
+  type NotebookPalette,
+  type NotebookPaletteRole,
+} from '../../core/notebookPalette'
 import { parseBackup, summarizeBackup, type BackupFile, type BackupSummary } from '../../core/backup'
 import { createBackup, downloadBackup, restoreBackup } from '../../services/backupService'
 import { Icon, type IconName } from '../Icons'
@@ -150,6 +167,19 @@ export default function Settings({
 
   const [pageLayout, setPageLayout] = useState<PageLayout>(() => loadPageLayout())
   const [libraryView, setLibraryView] = useState<LibraryView>(() => loadLibraryView())
+  /** 书单文件夹外观：档案紫（默认）/ 磨砂玻璃，以及玻璃样式用的全局透明度档位 */
+  const [folderStyle, setFolderStyle] = useState<FolderStyle>(() => loadFolderStyle())
+  const [folderTransparency, setFolderTransparency] = useState<number>(() =>
+    loadFolderTransparency(),
+  )
+  /** 手帐配色：书壳 / 页码 / 日期 三处分别选色（全局记忆） */
+  const [notebookPalette, setNotebookPalette] = useState<NotebookPalette>(() =>
+    loadNotebookPalette(),
+  )
+  /** 手帐配色一有变化就落盘（用 effect 保证同一轮里的多次点击不会互相覆盖） */
+  useEffect(() => {
+    saveNotebookPalette(notebookPalette)
+  }, [notebookPalette])
 
   const [annotationStats, setAnnotationStats] = useState({ total: 0, bookmarks: 0 })
   const [activeDays, setActiveDays] = useState(
@@ -240,6 +270,20 @@ export default function Settings({
   const changeLibraryView = (next: LibraryView) => {
     setLibraryView(next)
     saveLibraryView(next)
+  }
+
+  const changeFolderStyle = (next: FolderStyle) => {
+    setFolderStyle(next)
+    saveFolderStyle(next)
+  }
+
+  const changeFolderTransparency = (next: number) => {
+    setFolderTransparency(next)
+    saveFolderTransparency(next)
+  }
+
+  const changeNotebookColor = (role: NotebookPaletteRole, color: NotebookColorId) => {
+    setNotebookPalette(prev => ({ ...prev, [role]: color }))
   }
 
   const handleExport = async () => {
@@ -443,6 +487,92 @@ export default function Settings({
                 options={VIEW_OPTIONS}
                 onChange={changeLibraryView}
               />
+            </div>
+
+            <div className="settings-card">
+              <div className="settings-card-head">
+                <h3>书单文件夹</h3>
+              </div>
+              <Field label="样式">
+                <div className="settings-chips" role="group" aria-label="书单文件夹样式">
+                  {FOLDER_STYLE_OPTIONS.map(option => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      className={`settings-chip ${folderStyle === option.value ? 'active' : ''}`}
+                      aria-pressed={folderStyle === option.value}
+                      onClick={() => changeFolderStyle(option.value)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </Field>
+              {folderStyle === 'glass' ? (
+                <Field label="透明度">
+                  <div className="settings-chips" role="group" aria-label="书单文件夹透明度">
+                    {FOLDER_TRANSPARENCY_STEPS.map(option => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        className={`settings-chip ${folderTransparency === option.value ? 'active' : ''}`}
+                        aria-pressed={folderTransparency === option.value}
+                        onClick={() => changeFolderTransparency(option.value)}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                </Field>
+              ) : (
+                <p className="settings-folder-note">
+                  档案紫是纸质档案夹（白色书页滑出 / 翻面）；透明度档位仅对磨砂玻璃生效。
+                </p>
+              )}
+            </div>
+
+            <div className="settings-card">
+              <div className="settings-card-head">
+                <h3>手帐配色</h3>
+              </div>
+              <div className="settings-notebook-colors">
+                {(
+                  [
+                    ['cover', '书壳'],
+                    ['pageNumber', '页码'],
+                    ['date', '日期'],
+                  ] as const
+                ).map(([role, label]) => (
+                  <div className="settings-color-row" key={role}>
+                    <span className="settings-color-label">{label}</span>
+                    <div
+                      className="settings-swatches"
+                      role="group"
+                      aria-label={`手帐${label}颜色`}
+                    >
+                      {NOTEBOOK_PALETTE_OPTIONS.map(option => (
+                        <button
+                          key={option.id}
+                          type="button"
+                          className={`settings-swatch ${
+                            notebookPalette[role] === option.id ? 'active' : ''
+                          }`}
+                          style={{
+                            background:
+                              role === 'cover'
+                                ? `linear-gradient(155deg, ${option.coverLight.a}, ${option.coverLight.b})`
+                                : option.swatch,
+                          }}
+                          aria-label={`${label}：${option.label}`}
+                          aria-pressed={notebookPalette[role] === option.id}
+                          title={option.label}
+                          onClick={() => changeNotebookColor(role, option.id)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>

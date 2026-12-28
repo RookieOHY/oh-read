@@ -3,7 +3,7 @@
  *
  * 结构：
  *   标题栏（原生交通灯 + 侧边栏切换 + 工具按钮）
- *   侧边栏（书架 / 正在阅读 / 书单 / 读树 / 随记 / 统计 / 设置）
+ *   侧边栏（书架 / 书单 / 读树 / 随记 / 统计 / 设置）
  *   主内容区（书架网格 或 各页占位）
  *   阅读视图（readingBook 非空时覆盖整个工作区）
  *
@@ -30,13 +30,13 @@ import AddToListModal from './components/BookLists/AddToListModal'
 import Settings, { type SettingsTab } from './components/Settings'
 import Stats from './components/Stats'
 import ReadingTree from './components/ReadingTree'
+import Notes from './components/Notes'
 import ReaderView from './components/Reader/ReaderView'
 import Toast, { toastDuration, type ToastState } from './components/Toast'
 import { Icon } from './components/Icons'
 
 const NAV_ITEMS: { id: string; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
   { id: 'library', label: '书架', icon: 'books' },
-  { id: 'reading', label: '正在阅读', icon: 'reading' },
   { id: 'lists', label: '书单', icon: 'lists' },
   { id: 'tree', label: '读树', icon: 'tree' },
   { id: 'notes', label: '随记', icon: 'notes' },
@@ -45,8 +45,6 @@ const NAV_ITEMS: { id: string; label: string; icon: Parameters<typeof Icon>[0]['
 
 /** 非书架页的占位文案 */
 const PLACEHOLDERS: Record<string, { title: string; hint: string }> = {
-  reading: { title: '正在阅读', hint: '打开一本书后，它会显示在这里' },
-  notes: { title: '随记', hint: '阅读时写下的想法会汇总在这里' },
   settings: { title: '设置', hint: '外观、存储与快捷键设置' },
 }
 
@@ -420,6 +418,12 @@ export default function App() {
                 onGoLibrary={() => setActive('library')}
                 onNotify={text => setToast({ kind: 'info', text })}
               />
+            ) : active === 'notes' ? (
+              <Notes
+                books={books}
+                onGoLibrary={() => setActive('library')}
+                onNotify={text => setToast({ kind: 'info', text })}
+              />
             ) : active === 'stats' ? (
               <Stats />
             ) : active === 'settings' ? (
@@ -430,7 +434,7 @@ export default function App() {
               />
             ) : (
               (() => {
-                const current = PLACEHOLDERS[active] ?? PLACEHOLDERS.reading
+                const current = PLACEHOLDERS[active] ?? PLACEHOLDERS.settings
                 return (
                   <div className="empty-state">
                     <h1>{current.title}</h1>

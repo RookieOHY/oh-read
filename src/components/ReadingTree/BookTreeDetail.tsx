@@ -26,8 +26,10 @@ const RATING_LABELS: Record<StarRating, string> = {
 
 const STYLE_LABELS: Record<Annotation['style'], string> = {
   marker: '马克笔',
+  highlighter: '荧光笔',
   squiggly: '波浪线',
   underline: '直线',
+  dashed: '虚线',
 }
 
 export type AnnotationsPhase = 'idle' | 'loading' | 'ready' | 'error'

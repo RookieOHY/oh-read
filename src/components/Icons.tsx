@@ -3,8 +3,8 @@
  *
  * 统一风格：24×24 viewBox、stroke currentColor、圆角端点，
  * 颜色随所在文本上下文（currentColor），尺寸由调用方指定。
- * 正文标注与复制/AI 这六个图标取自 Lucide v1.88.0（ISC 许可），
- * 路径原样内联不引依赖；其余为本项目自绘，线宽默认 1.6。
+ * 正文标注与复制/AI 的图标主要取自 Lucide v1.88.0（ISC 许可），
+ * 路径原样内联不引依赖；新增的虚线 / 荧光笔与其余图标为本项目自绘，线宽默认 1.6。
  */
 
 import type { ReactNode } from 'react'
@@ -51,11 +51,13 @@ export type IconName =
   | 'chevron'
   /** 翻页胶囊：上一页（Lucide `chevron-left`） */
   | 'chevronLeft'
-  /** 选区工具栏：复制 / 马克笔 / 波浪线 / 直线 / 写想法 */
+  /** 选区工具栏：复制 / 高亮 / 波浪线 / 下划线 / 写想法；样式二级入口复用同为标注画笔的图标 */
   | 'copy'
   | 'marker'
+  | 'highlighter'
   | 'squiggly'
   | 'underline'
+  | 'dashed'
   | 'thought'
   /** 阅读页顶栏：排版设置（Lucide `type`） */
   | 'type'
@@ -133,13 +135,12 @@ const iconPaths: Record<IconName, ReactNode> = {
       <path d="M5.5 9.5c.2-1.6 1.4-2.7 3-2.7 0 1.6-1.2 2.8-3 2.7Z" />
     </>
   ),
-  /** 页主题：带折角的书页 + 两行字 + 一枚墨点（纸面质感） */
+  /** 页主题：折角纸页 + 一滴墨，区别于普通的文件 / 文档图标 */
   pageTheme: (
     <>
-      <path d="M6.5 3.5h8L19 8v12.5h-12.5z" />
-      <path d="M14.5 3.5V8H19" />
-      <path d="M9.5 12h6.5M9.5 15.5h4" />
-      <circle cx="15.6" cy="16.6" r="1.3" fill="currentColor" stroke="none" />
+      <path d="M5.75 3.75h7.7l4.8 4.85V20.25H5.75z" />
+      <path d="M13.45 3.75v4.85h4.8" />
+      <path d="M11.95 11.25c-1.9 2.35-3 4-3 5.55a3 3 0 0 0 6 0c0-1.55-1.1-3.2-3-5.55z" />
     </>
   ),
   /** 设置：线宽与导航图标一致的简化齿轮 */
@@ -296,6 +297,14 @@ const iconPaths: Record<IconName, ReactNode> = {
       <path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" />
     </>
   ),
+  /** 荧光笔：宽头笔斜着拖出一道随手涂开的色带 */
+  highlighter: (
+    <>
+      <path d="M8.5 14.5 14 9l4.5 4.5-5.5 5.5a2 2 0 0 1-2.8 0l-1.7-1.7a2 2 0 0 1 0-2.8Z" />
+      <path d="m14 9 1.5-1.5 4.5 4.5-1.5 1.5" />
+      <path d="M4 21c2.7-1.8 4.4.3 7.3-1.1 2.3-1.1 4.2-1.5 6.7-1.8 1-.1 1.7-.3 2.5-.6" />
+    </>
+  ),
   /** 波浪线：Lucide `waves` */
   squiggly: (
     <>
@@ -309,6 +318,13 @@ const iconPaths: Record<IconName, ReactNode> = {
     <>
       <path d="M6 4v6a6 6 0 0 0 12 0V4" />
       <line x1="4" x2="20" y1="20" y2="20" />
+    </>
+  ),
+  /** 虚线：与直线同形，底线断成短划 */
+  dashed: (
+    <>
+      <path d="M6 4v6a6 6 0 0 0 12 0V4" />
+      <path d="M4 20h2.5M10.25 20h3.5M17.5 20H20" />
     </>
   ),
   /** 写想法：Lucide `message-square-text` */

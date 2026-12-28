@@ -6,25 +6,26 @@ import {
   BOOK_LISTS_STORAGE_KEY,
   createBookList,
   DEFAULT_FOLDER_TRANSPARENCY,
+  DEFAULT_FOLDER_STYLE,
   deleteBookList,
-  LEGACY_DEFAULT_KEY,
+  FOLDER_STYLE_OPTIONS,
+  FOLDER_STYLE_STORAGE_KEY,
+  FOLDER_TRANSPARENCY_STEPS,
+  loadFolderStyle,
   loadBookLists,
   loadFolderTransparency,
-  loadFolderTransparencyMap,
   MAX_FOLDER_TRANSPARENCY,
   normalizeBookListName,
   normalizeBookLists,
+  normalizeFolderStyle,
   normalizeFolderTransparency,
-  normalizeFolderTransparencyMap,
   removeBooksFromList,
-  removeFolderTransparency,
   renameBookList,
-  resolveFolderTransparency,
   saveBookLists,
+  saveFolderStyle,
   saveFolderTransparency,
-  saveFolderTransparencyMap,
-  setFolderTransparency,
   setListBooks,
+  snapFolderTransparency,
   type BookList,
 } from './bookLists'
 
@@ -165,7 +166,20 @@ describe('书单增删改', () => {
   })
 })
 
-describe('文件夹透明度偏好', () => {
+describe('文件夹透明度（全局档位）', () => {
+  it('档位表：不透明 / 微透 / 适中 / 通透，默认值 45 是其中一档', () => {
+    expect(FOLDER_TRANSPARENCY_STEPS.map(step => step.label)).toEqual([
+      '不透明',
+      '微透',
+      '适中',
+      '通透',
+    ])
+    expect(FOLDER_TRANSPARENCY_STEPS.map(step => step.value)).toEqual([0, 25, 45, 70])
+    expect(FOLDER_TRANSPARENCY_STEPS.some(step => step.value === DEFAULT_FOLDER_TRANSPARENCY)).toBe(
+      true,
+    )
+  })
+
   it('规范化到整数范围，非法值回落默认', () => {
     expect(normalizeFolderTransparency(45)).toBe(45)
     expect(normalizeFolderTransparency('30')).toBe(30)
@@ -176,71 +190,81 @@ describe('文件夹透明度偏好', () => {
     expect(normalizeFolderTransparency('abc')).toBe(DEFAULT_FOLDER_TRANSPARENCY)
   })
 
-  it('保存后读回，未保存时用默认值', () => {
+  it('吸附到最近的档位', () => {
+    expect(snapFolderTransparency(0)).toBe(0)
+    expect(snapFolderTransparency(8)).toBe(0)
+    expect(snapFolderTransparency(13)).toBe(25)
+    expect(snapFolderTransparency(46)).toBe(45)
+    expect(snapFolderTransparency(50)).toBe(45)
+    expect(snapFolderTransparency(62)).toBe(70)
+    expect(snapFolderTransparency(90)).toBe(70)
+  })
+
+  it('保存后读回为单个全局值；未保存时用默认值', () => {
     expect(loadFolderTransparency()).toBe(DEFAULT_FOLDER_TRANSPARENCY)
     saveFolderTransparency(70)
     expect(localStorage.getItem(BOOK_LIST_FOLDER_STORAGE_KEY)).toBe('70')
     expect(loadFolderTransparency()).toBe(70)
+    // 保存前先吸附到合法档位
+    saveFolderTransparency(46)
+    expect(localStorage.getItem(BOOK_LIST_FOLDER_STORAGE_KEY)).toBe('45')
+  })
+
+  it('兼容旧数据：单个数字 / 按书单 id 的映射 / 纯数字字符串都能迁移', () => {
+    localStorage.setItem(BOOK_LIST_FOLDER_STORAGE_KEY, '46')
+    expect(loadFolderTransparency()).toBe(45)
+
+    localStorage.setItem(BOOK_LIST_FOLDER_STORAGE_KEY, '{"*":25,"list-1":70}')
+    expect(loadFolderTransparency()).toBe(25)
+
+    localStorage.setItem(BOOK_LIST_FOLDER_STORAGE_KEY, '{"list-1":70,"list-2":45}')
+    expect(loadFolderTransparency()).toBe(70)
+
+    localStorage.setItem(BOOK_LIST_FOLDER_STORAGE_KEY, '{"list-1":"abc"}')
+    expect(loadFolderTransparency()).toBe(DEFAULT_FOLDER_TRANSPARENCY)
+
+    localStorage.setItem(BOOK_LIST_FOLDER_STORAGE_KEY, '{bad json')
+    expect(loadFolderTransparency()).toBe(DEFAULT_FOLDER_TRANSPARENCY)
   })
 })
 
-describe('每个文件夹独立的透明度', () => {
-  it('清洗映射：丢弃空键与非数字值，并按范围规范化', () => {
-    expect(normalizeFolderTransparencyMap(null)).toEqual({})
-    expect(normalizeFolderTransparencyMap([1, 2])).toEqual({})
-    expect(
-      normalizeFolderTransparencyMap({
-        '': 10,
-        a: 30,
-        b: '70',
-        c: -5,
-        d: 999,
-        e: 'abc',
-        f: null,
-        g: { nested: 1 },
-      }),
-    ).toEqual({ a: 30, b: 70, c: 0, d: MAX_FOLDER_TRANSPARENCY })
+describe('书单文件夹样式', () => {
+  it('默认是档案蓝，未知值回落默认', () => {
+    expect(DEFAULT_FOLDER_STYLE).toBe('archive')
+    expect(normalizeFolderStyle(undefined)).toBe('archive')
+    expect(normalizeFolderStyle(null)).toBe('archive')
+    expect(normalizeFolderStyle('')).toBe('archive')
+    expect(normalizeFolderStyle('unknown')).toBe('archive')
+    expect(normalizeFolderStyle(42)).toBe('archive')
+    expect(normalizeFolderStyle('archive')).toBe('archive')
+    expect(normalizeFolderStyle('glass')).toBe('glass')
   })
 
-  it('读取映射能兼容旧版存的单个数字（作为默认值）', () => {
-    localStorage.setItem(BOOK_LIST_FOLDER_STORAGE_KEY, '80')
-    const legacy = loadFolderTransparencyMap()
-    expect(legacy).toEqual({ [LEGACY_DEFAULT_KEY]: 80 })
-    expect(resolveFolderTransparency(legacy, 'any')).toBe(80)
-    // 某个文件夹单独调过之后，只影响它自己
-    const changed = setFolderTransparency(legacy, 'list-1', 20)
-    expect(resolveFolderTransparency(changed, 'list-1')).toBe(20)
-    expect(resolveFolderTransparency(changed, 'list-2')).toBe(80)
+  it('兼容 JSON 字符串与旧对象形态', () => {
+    expect(normalizeFolderStyle(JSON.stringify('glass'))).toBe('glass')
+    expect(normalizeFolderStyle('"archive"')).toBe('archive')
+    expect(normalizeFolderStyle({ style: 'glass' })).toBe('glass')
+    expect(normalizeFolderStyle({ style: 'nope' })).toBe('archive')
   })
 
-  it('保存映射后读回；未保存时每个文件夹都是默认值', () => {
-    expect(loadFolderTransparencyMap()).toEqual({})
-    expect(resolveFolderTransparency({}, 'a')).toBe(DEFAULT_FOLDER_TRANSPARENCY)
-    saveFolderTransparencyMap({ a: 25, b: 60 })
-    expect(JSON.parse(localStorage.getItem(BOOK_LIST_FOLDER_STORAGE_KEY) ?? '{}')).toEqual({
-      a: 25,
-      b: 60,
-    })
-    expect(loadFolderTransparencyMap()).toEqual({ a: 25, b: 60 })
+  it('提供两个样式选项，value 唯一', () => {
+    expect(FOLDER_STYLE_OPTIONS.map(o => o.value)).toEqual(['archive', 'glass'])
+    expect(FOLDER_STYLE_OPTIONS.every(o => o.label.length > 0)).toBe(true)
   })
 
-  it('setFolderTransparency 只改目标文件夹，不联动其它文件夹', () => {
-    const base = { a: 30, b: 60 }
-    const next = setFolderTransparency(base, 'a', 85)
-    expect(next).toEqual({ a: 85, b: 60 })
-    expect(base).toEqual({ a: 30, b: 60 })
-    // 值规范化
-    expect(setFolderTransparency(base, 'a', 999).a).toBe(MAX_FOLDER_TRANSPARENCY)
-    // 值没变时返回原引用
-    expect(setFolderTransparency(base, 'b', 60)).toBe(base)
-    // 新增条目不影响已有条目
-    const added = setFolderTransparency(base, 'c', 10)
-    expect(added).toEqual({ a: 30, b: 60, c: 10 })
+  it('没存过时读取为档案蓝；保存后能读回', () => {
+    expect(loadFolderStyle()).toBe('archive')
+    saveFolderStyle('glass')
+    expect(localStorage.getItem(FOLDER_STYLE_STORAGE_KEY)).toBe('"glass"')
+    expect(loadFolderStyle()).toBe('glass')
+    saveFolderStyle('archive')
+    expect(loadFolderStyle()).toBe('archive')
   })
 
-  it('删除书单时清理它的透明度', () => {
-    const base = { a: 30, b: 60 }
-    expect(removeFolderTransparency(base, 'a')).toEqual({ b: 60 })
-    expect(removeFolderTransparency(base, 'missing')).toBe(base)
+  it('坏数据回退默认', () => {
+    localStorage.setItem(FOLDER_STYLE_STORAGE_KEY, '{bad json')
+    expect(loadFolderStyle()).toBe('archive')
+    localStorage.setItem(FOLDER_STYLE_STORAGE_KEY, '"nope"')
+    expect(loadFolderStyle()).toBe('archive')
   })
 })

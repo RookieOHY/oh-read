@@ -1,9 +1,10 @@
 /**
  * 选中文字后的两块浮层：
- *   1. 微信读书式工具栏（复制 / 马克笔 / 波浪线 / 直线 / 写想法 / AI问书）
+ *   1. 划线工具栏（复制 / 高亮 / 波浪线 / 下划线 / 写想法 / AI问书）；
+ *      「高亮」展开马克笔 / 荧光笔，「下划线」展开直线 / 虚线
  *   2. 笔记面板（写想法、点已有标注时打开）
  *
- * 形态参考微信读书：六个动作、图标在上文字在下、底边一个指向选区的三角尖。
+ * 形态参考微信读书：图标在上文字在下、底边一个指向选区的三角尖。
  * 外观不另起一套深色皮肤，直接用 App 自己的菜单语言（毛玻璃 + 分隔线 + 系统明暗），
  * 与右键菜单、目录抽屉保持同一套材质。
  * 三角尖锚在**首行 / 末行的中点**（包围盒中心可能落在行间空白上，会指偏），
@@ -21,6 +22,7 @@
  */
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { AnnotationStyle } from '../../core/annotations'
 import { Icon, type IconName } from '../Icons'
 import type { EditingTarget, PendingSelection, SelectionGeometry } from './useAnnotations'
 
@@ -33,13 +35,47 @@ const BAR_W = 372
 const BAR_H = 68
 const EDITOR_W = 292
 const EDITOR_H = 196
+/** 合并样式的二级选择浮层：固定尺寸，供定位与内联宽高使用 */
+const PICKER_W = 142
+const PICKER_H = 56
+const PICKER_GAP = 8
 
-/** 工具栏项目（顺序即微信读书的顺序） */
-const ACTIONS: { id: string; label: string; icon: IconName }[] = [
+interface ToolbarVariant {
+  id: AnnotationStyle
+  label: string
+  icon: IconName
+}
+
+interface ToolbarAction {
+  id: string
+  label: string
+  icon: IconName
+  /** 有值时按钮不直接落笔，先弹出同族的两个样式 */
+  variants?: readonly ToolbarVariant[]
+}
+
+/** 工具栏项目（顺序即微信读书的顺序；功能相近的笔画收进同一个入口） */
+const ACTIONS: readonly ToolbarAction[] = [
   { id: 'copy', label: '复制', icon: 'copy' },
-  { id: 'marker', label: '马克笔', icon: 'marker' },
+  {
+    id: 'highlight',
+    label: '高亮',
+    icon: 'highlighter',
+    variants: [
+      { id: 'marker', label: '马克笔', icon: 'marker' },
+      { id: 'highlighter', label: '荧光笔', icon: 'highlighter' },
+    ],
+  },
   { id: 'squiggly', label: '波浪线', icon: 'squiggly' },
-  { id: 'underline', label: '直线', icon: 'underline' },
+  {
+    id: 'line',
+    label: '下划线',
+    icon: 'underline',
+    variants: [
+      { id: 'underline', label: '直线', icon: 'underline' },
+      { id: 'dashed', label: '虚线', icon: 'dashed' },
+    ],
+  },
   { id: 'thought', label: '写想法', icon: 'thought' },
   { id: 'ai', label: 'AI问书', icon: 'ai' },
 ]
@@ -122,16 +158,48 @@ export function SelectionToolbar({
   selection: PendingSelection
   /** 复制结果：true = 成功 */
   onCopy: (ok: boolean) => void
-  onMark: (style: 'marker' | 'squiggly' | 'underline') => void
+  onMark: (style: AnnotationStyle) => void
   onThought: () => void
   onAi: () => void
   onDismiss: () => void
 }) {
   useViewportTick()
+  const [openGroup, setOpenGroup] = useState<string | null>(null)
   const width = Math.min(BAR_W, window.innerWidth - EDGE * 2)
   const { top, left, dir, tipX } = place(selection.geometry, width, BAR_H)
 
+  const openAction = openGroup
+    ? ACTIONS.find(item => item.id === openGroup && item.variants)
+    : undefined
+  let picker:
+    | {
+        left: number
+        top: number
+        label: string
+        variants: readonly ToolbarVariant[]
+      }
+    | null = null
+  if (openAction?.variants) {
+    // 工具栏六项等宽；按项的中心定位，再夹回窗口内（窄窗口也不会被切掉）
+    const index = ACTIONS.indexOf(openAction)
+    const inner = width - 14
+    const itemWidth = (inner - (ACTIONS.length - 1) * 2) / ACTIONS.length
+    const center = 1 + 6 + index * (itemWidth + 2) + itemWidth / 2
+    const desired = left + center - PICKER_W / 2
+    const pickerLeft =
+      Math.min(Math.max(desired, EDGE), Math.max(EDGE, window.innerWidth - PICKER_W - EDGE)) -
+      left
+    const above = top - PICKER_H - PICKER_GAP >= TOP_MIN
+    picker = {
+      left: pickerLeft,
+      top: above ? -PICKER_H - PICKER_GAP : BAR_H + PICKER_GAP,
+      label: `${openAction.label}样式`,
+      variants: openAction.variants,
+    }
+  }
+
   const run = (id: string) => {
+    setOpenGroup(null)
     switch (id) {
       case 'copy':
         void copyText(selection.text).then(ok => {
@@ -140,8 +208,10 @@ export function SelectionToolbar({
         })
         break
       case 'marker':
+      case 'highlighter':
       case 'squiggly':
       case 'underline':
+      case 'dashed':
         onMark(id)
         break
       case 'thought':
@@ -164,19 +234,65 @@ export function SelectionToolbar({
       {tipX != null && (
         <span className="selection-tip" data-dir={dir} style={{ left: tipX }} aria-hidden="true" />
       )}
-      {ACTIONS.map(item => (
-        <button
-          key={item.id}
-          type="button"
-          className="selection-item"
-          aria-label={item.label}
-          onClick={() => run(item.id)}
+      {ACTIONS.map(item =>
+        item.variants ? (
+          <div key={item.id} className="selection-group">
+            <button
+              type="button"
+              className="selection-item"
+              aria-label={`${item.label}：${item.variants.map(v => v.label).join(' / ')}`}
+              aria-expanded={openGroup === item.id}
+              aria-controls={openGroup === item.id ? 'selection-picker' : undefined}
+              onClick={() => setOpenGroup(openGroup === item.id ? null : item.id)}
+            >
+              {/* Lucide 路径按 2.0 线宽设计；22px 下 1.75 约合 1.6px，与自绘图标等重 */}
+              <Icon name={item.icon} size={22} strokeWidth={1.75} />
+              <span>{item.label}</span>
+              <span className="selection-more" data-open={openGroup === item.id} aria-hidden="true">
+                <Icon name="chevron" size={10} strokeWidth={2} />
+              </span>
+            </button>
+          </div>
+        ) : (
+          <button
+            key={item.id}
+            type="button"
+            className="selection-item"
+            aria-label={item.label}
+            onClick={() => run(item.id)}
+          >
+            <Icon name={item.icon} size={22} strokeWidth={1.75} />
+            <span>{item.label}</span>
+          </button>
+        ),
+      )}
+      {picker && (
+        <div
+          id="selection-picker"
+          className="selection-picker"
+          role="group"
+          aria-label={picker.label}
+          style={{
+            left: picker.left,
+            top: picker.top,
+            width: PICKER_W,
+            height: PICKER_H,
+          }}
         >
-          {/* Lucide 路径按 2.0 线宽设计；22px 下 1.75 约合 1.6px，与自绘图标等重 */}
-          <Icon name={item.icon} size={22} strokeWidth={1.75} />
-          <span>{item.label}</span>
-        </button>
-      ))}
+          {picker.variants.map(variant => (
+            <button
+              key={variant.id}
+              type="button"
+              className="selection-option"
+              aria-label={variant.label}
+              onClick={() => run(variant.id)}
+            >
+              <Icon name={variant.icon} size={20} strokeWidth={1.75} />
+              <span>{variant.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

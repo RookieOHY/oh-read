@@ -849,7 +849,30 @@ export default function ReaderView({
         </button>
         {/* 书名绝对居中后盖住了标题栏中段，这里也要能拖动窗口 */}
         <span className="reader-title" data-tauri-drag-region>{book.title}</span>
-        <span className="reader-percent">{percent}%</span>
+        {/* 阅读进度：顶栏右侧小圆环，百分比收进环心，不占正文宽度 */}
+        <span
+          className="reader-progress"
+          role="progressbar"
+          aria-label="阅读进度"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+          aria-valuetext={`${percent}%`}
+        >
+          <svg className="reader-progress-ring" viewBox="0 0 36 36" aria-hidden="true">
+            <circle className="reader-progress-track" cx="18" cy="18" r="15.5" />
+            <circle
+              className="reader-progress-value"
+              cx="18"
+              cy="18"
+              r="15.5"
+              pathLength={100}
+              strokeDasharray={`${percent} ${100 - percent}`}
+              transform="rotate(-90 18 18)"
+            />
+          </svg>
+          <span className="reader-progress-number">{percent}%</span>
+        </span>
       </header>
 
       {/* 排版胶囊常驻在右侧中部，点按钮才展开对应设置 */}
@@ -892,7 +915,7 @@ export default function ReaderView({
         />
       )}
 
-      {/* 选中文字工具栏：微信读书式（复制 / 马克笔 / 波浪线 / 直线 / 写想法 / AI问书） */}
+      {/* 选中文字工具栏：复制 / 高亮（马克笔·荧光笔）/ 波浪线 / 下划线（直线·虚线）/ 写想法 / AI问书 */}
       {selection && (
         <SelectionToolbar
           selection={selection}

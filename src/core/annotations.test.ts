@@ -34,10 +34,19 @@ describe('createAnnotation', () => {
     expect(a.id).toMatch(/^[0-9a-f-]{36}$/)
   })
 
-  it('线条类画笔默认用品牌紫，书签不涂色', () => {
+  it('线条类画笔默认用品牌紫，荧光笔默认用黄色，书签不涂色', () => {
     const squiggly = createAnnotation({ ...base, kind: 'highlight', style: 'squiggly', now: 1 })
     expect(squiggly.style).toBe('squiggly')
     expect(squiggly.color).toBe('purple')
+    const dashed = createAnnotation({ ...base, kind: 'highlight', style: 'dashed', now: 1 })
+    expect(dashed.color).toBe('purple')
+    const highlighter = createAnnotation({
+      ...base,
+      kind: 'highlight',
+      style: 'highlighter',
+      now: 1,
+    })
+    expect(highlighter.color).toBe('yellow')
     const bookmark = createAnnotation({ ...base, kind: 'bookmark', color: 'purple', now: 1 })
     expect(bookmark.color).toBeNull()
   })

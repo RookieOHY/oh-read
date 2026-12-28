@@ -2,7 +2,7 @@
  * 标注数据模型 —— 正文标注 / 书签 / 挂在标注上的笔记
  *
  * 形态（已定）：
- *   - 标注：选中一段原文 → 存一个 CFI 位置 + 画笔样式（马克笔 / 波浪线 / 直线）
+ *   - 标注：选中一段原文 → 存一个 CFI 位置 + 画笔样式（马克笔 / 荧光笔 / 波浪线 / 直线 / 虚线）
  *   - 笔记：不独立存在，挂在某个标注上（note 字段）
  *   - 书签：记一个位置（当前页），不依赖选区
  *
@@ -24,12 +24,14 @@
 export type AnnotationKind = 'highlight' | 'bookmark'
 
 /**
- * 正文画笔样式（与微信读书的「马克笔 / 波浪线 / 直线」对应）：
+ * 正文画笔样式：
  *   marker   —— 半透明色块（Overlayer.highlight）
+ *   highlighter —— 手绘荧光笔：窄于行盒的随手色带（Overlayer.highlighter）
  *   squiggly —— 波浪下划线（Overlayer.squiggly）
  *   underline —— 直线下划线（Overlayer.underline）
+ *   dashed   —— 虚线下划线（Overlayer.dashed）
  */
-export type AnnotationStyle = 'marker' | 'squiggly' | 'underline'
+export type AnnotationStyle = 'marker' | 'highlighter' | 'squiggly' | 'underline' | 'dashed'
 
 /** 高亮色板 id（Apple 备注那几支笔的颜色） */
 export type HighlightColorId = 'yellow' | 'green' | 'blue' | 'pink' | 'purple' | 'red'
@@ -80,9 +82,9 @@ export function getHighlightColor(id: string | null | undefined): HighlightColor
   return HIGHLIGHT_COLORS.find(c => c.id === id) ?? HIGHLIGHT_COLORS[0]
 }
 
-/** 各画笔的默认颜色：马克笔用黄，线条类用品牌紫 */
+/** 各画笔的默认颜色：两种高亮用黄，线条类用品牌紫 */
 export function defaultColorForStyle(style: AnnotationStyle): HighlightColorId {
-  return style === 'marker' ? 'yellow' : 'purple'
+  return style === 'marker' || style === 'highlighter' ? 'yellow' : 'purple'
 }
 
 /** 建一条新标注（时间戳由这里统一打，调用方不用关心） */

@@ -16,11 +16,9 @@ import {
   loadBookReviews,
   saveBookReviews,
   upsertBookReview,
-  type BookReview,
   type BookReviewMap,
   type StarRating,
 } from '../../core/bookReviews'
-import { formatDate } from '../../core/format'
 import { loadAllProgress, type ReadingProgress } from '../../core/progress'
 import {
   backfillCompletionStamps,
@@ -46,55 +44,31 @@ interface Props {
 
 function TreeBookRow({
   entry,
-  review,
   highlightCount,
   onOpen,
 }: {
   entry: FinishedBookEntry
-  review?: BookReview
-  highlightCount: number
+  /** undefined = 划线数量仍在下标读取中 */
+  highlightCount?: number
   onOpen: (trigger: HTMLElement) => void
 }) {
   const { book } = entry
+  const notesLabel = highlightCount == null ? '… 条笔记' : `${highlightCount} 条笔记`
   return (
     <li className="rt-book-item">
       <button
         type="button"
         className="rt-book-row"
         onClick={event => onOpen(event.currentTarget)}
-        aria-label={`查看《${book.title}》的评论与划线`}
+        title={`${book.author || '未知作者'} · ${notesLabel}`}
+        aria-label={`查看《${book.title}》的评论与划线，${notesLabel}`}
       >
-        <BookCover book={book} className="rt-book-cover" />
-        <span className="rt-book-info">
-          <span className="rt-book-title">{book.title}</span>
-          <span className="rt-book-author">{book.author || '未知作者'}</span>
-          <span className="rt-book-meta">
-            <span>读完于 {formatDate(entry.finishedAt)}</span>
-            {review && (
-              <span
-                className="rt-book-stars"
-                aria-label={`${review.stars} 星`}
-              >
-                {'★'.repeat(review.stars)}
-                {'☆'.repeat(5 - review.stars)}
-              </span>
-            )}
-          </span>
+        <span className="rt-book-cover-frame" aria-hidden="true">
+          <BookCover book={book} className="rt-book-cover" />
         </span>
-        <span className="rt-book-side">
-          {highlightCount > 0 && (
-            <span
-              className="rt-book-hl"
-              title={`${highlightCount} 条划线`}
-              aria-label={`${highlightCount} 条划线`}
-            >
-              <Icon name="quote" size={14} />
-              <span>{highlightCount}</span>
-            </span>
-          )}
-          <span className="rt-book-chevron" aria-hidden="true">
-            <Icon name="chevron" size={16} />
-          </span>
+        <span className="rt-book-info">
+          <span className="rt-book-notes">{notesLabel}</span>
+          <span className="rt-book-title">《{book.title}》</span>
         </span>
       </button>
     </li>
@@ -299,8 +273,7 @@ export default function ReadingTree({ books, onOpenBook, onGoLibrary, onNotify }
               <TreeBookRow
                 key={entry.book.id}
                 entry={entry}
-                review={reviews[entry.book.id]}
-                highlightCount={highlightCounts[entry.book.hash] ?? 0}
+                highlightCount={highlightCounts[entry.book.hash]}
                 onOpen={trigger => openDetail(entry.book, trigger)}
               />
             ))}
