@@ -28,7 +28,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { BookMetaLite, BookRecord } from '../../core/Book'
 import { getBook } from '../../core/Storage'
-import { loadAllProgress } from '../../core/progress'
+import { FINISHED_PROGRESS_THRESHOLD, loadAllProgress } from '../../core/progress'
 import { formatPercent, formatReadingTime } from '../../core/format'
 import {
   loadAllStats,
@@ -41,7 +41,6 @@ import {
 import {
   bookReadingStatus,
   filterBooksByStatus,
-  isNewBook,
   loadLibraryView,
   saveLibraryView,
   type LibraryFilter,
@@ -69,8 +68,11 @@ import {
   spineGeometry,
   spinePose,
 } from '../../core/spineGeometry'
+import { formatStampDate, loadStampStyle, type StampStyleId } from '../../core/stampStyle'
+import { postageStampFor } from '../../core/postageStamp'
 import { Icon } from '../Icons'
 import BookCover from '../BookCover'
+import PostageStamp from './PostageStamp'
 import BookInfoModal from './BookInfoModal'
 import BookReviewModal from './BookReviewModal'
 import BookTicketModal from './BookTicketModal'
@@ -273,10 +275,7 @@ function BookCard({
        * 未读时第二行留空占位，保证同一行卡片等高。
        */}
       <div className="book-meta">
-        <div className="book-title-row">
-          <div className="book-title">{book.title}</div>
-          {isNewBook(book) && <span className="book-new-badge">新增</span>}
-        </div>
+        <div className="book-title">{book.title}</div>
         <div className="book-progress">{hasProgress ? `${percent}%` : ''}</div>
       </div>
     </div>
@@ -287,9 +286,11 @@ function BookCard({
 function BookFeatureCard({
   book,
   progress,
+  finishedAt,
   pinned,
   selected,
   selectionMode,
+  stampStyle,
   onOpen,
   onLongPress,
   onToggleSelect,
@@ -298,9 +299,12 @@ function BookFeatureCard({
 }: {
   book: BookMetaLite
   progress?: number
+  /** 首次读完时间（旧数据回落到进度更新时间） */
+  finishedAt?: number
   pinned: boolean
   selected: boolean
   selectionMode: boolean
+  stampStyle: StampStyleId
   onOpen: (book: BookMetaLite) => void
   onLongPress: (book: BookMetaLite) => void
   onToggleSelect: (book: BookMetaLite) => void
@@ -315,6 +319,9 @@ function BookFeatureCard({
   const status = bookReadingStatus(progress)
   const hasProgress = progress != null && progress > 0.001
   const percent = hasProgress ? Math.min(100, Math.round(progress * 100)) : 0
+  const finishedDate = status === 'finished' && finishedAt ? formatStampDate(finishedAt) : ''
+  /** 读完纪念邮票：按书籍 hash 稳定生成，同一本书永远是同一枚 */
+  const postageStamp = useMemo(() => postageStampFor(book.hash), [book.hash])
 
   const handleClick = () => {
     if (press.consumeSuppressedClick()) return
@@ -400,10 +407,47 @@ function BookFeatureCard({
       <div className="feature-card-foot">
         <div className="feature-card-progress-copy">
           <div className="feature-card-status">
-            <span>{STATUS_LABEL[status]}</span>
-            {isNewBook(book) && <span className="book-new-badge">新增</span>}
+            {status === 'finished' ? (
+              <span
+                className="feature-card-philately"
+                data-style={stampStyle}
+                role="img"
+                aria-label={
+                  finishedDate ? `${STATUS_LABEL[status]}，${finishedDate}` : STATUS_LABEL[status]
+                }
+              >
+                <span className="feature-card-philately-pair" aria-hidden="true">
+                  <PostageStamp spec={postageStamp} className="feature-card-postage" />
+                  <span className="feature-card-stamp-group" data-style={stampStyle}>
+                    <span className="feature-card-stamp" data-style={stampStyle}>
+                      <span aria-hidden="true">读毕</span>
+                    </span>
+                  </span>
+                  <span className="feature-card-cancel" aria-hidden="true">
+                    <svg viewBox="0 0 24 20" fill="none">
+                      <path
+                        d="M0 4.4Q3 2.2 6 4.4T12 4.4T18 4.4T24 4.4M0 8.6Q3 6.4 6 8.6T12 8.6T18 8.6T24 8.6M0 12.8Q3 10.6 6 12.8T12 12.8T18 12.8T24 12.8M0 17Q3 14.8 6 17T12 17T18 17T24 17"
+                        stroke="currentColor"
+                        strokeWidth="1.05"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </span>
+                </span>
+                {finishedDate && (
+                  <span className="feature-card-stamp-date" aria-hidden="true">
+                    {finishedDate}
+                  </span>
+                )}
+              </span>
+            ) : (
+              <span>{STATUS_LABEL[status]}</span>
+            )}
           </div>
-          <div className="feature-card-percent">{percent}%</div>
+          <div className="feature-card-percent">
+            {percent}
+            <span className="feature-card-percent-unit">%</span>
+          </div>
         </div>
         <div className="feature-card-ring" aria-hidden="true">
           <svg viewBox="0 0 48 48">
@@ -533,9 +577,6 @@ function BookSpine({
               <Icon name="pin" size={9} />
             </span>
           )}
-          {!selected && isNewBook(book) && (
-            <span className="shelf-spine-new" aria-label="最近新增">新</span>
-          )}
         </div>
 
         {!selectionMode && (
@@ -639,7 +680,6 @@ function BookRow({
               </span>
             )}
             <span className="book-row-name" title={book.title}>{book.title}</span>
-            {isNewBook(book) && <span className="book-new-badge">新增</span>}
           </div>
           <div className="book-row-author">{book.author || '未知作者'}</div>
         </div>
@@ -702,6 +742,8 @@ export default function Library({ books, onOpen, onDelete, onGroup, onNotify }: 
   const [ticketBook, setTicketBook] = useState<BookMetaLite | null>(null)
   /** 书架展示方式：封面网格 / 列表 / 卡片 / 书架（localStorage 记忆） */
   const [view, setView] = useState<LibraryView>(() => loadLibraryView())
+  /** 卡片视图已读章印的样式（设置页可选，localStorage 记忆） */
+  const [stampStyle] = useState<StampStyleId>(() => loadStampStyle())
   /** 当前筛选 */
   const [filter, setFilter] = useState<LibraryFilter>('all')
   /** 顶部封面轮播的当前下标（默认 0 = 最近在读 / 第一本） */
@@ -745,14 +787,20 @@ export default function Library({ books, onOpen, onDelete, onGroup, onNotify }: 
     })
   }, [])
   /**
-   * 进度映射：hash → 全书比例。
+   * 进度映射：hash → 全书比例；读完日期映射：hash → 首次读完时间。
    * 用惰性初始化（挂载时读一次）而非 effect——从阅读视图返回书架时
    * Library 会重新挂载，initializer 自然重跑，进度自动刷新。
+   * 旧版已读完记录没有 finishedAt 时，用最后更新时间作为日期章。
    */
-  const [progressMap] = useState<Record<string, number>>(() => {
-    const map: Record<string, number> = {}
-    for (const p of loadAllProgress()) map[p.hash] = p.overall
-    return map
+  const [{ progressMap, finishedAtMap }] = useState(() => {
+    const progress: Record<string, number> = {}
+    const finishedAt: Record<string, number> = {}
+    for (const p of loadAllProgress()) {
+      progress[p.hash] = p.overall
+      if (p.finishedAt) finishedAt[p.hash] = p.finishedAt
+      else if (p.overall >= FINISHED_PROGRESS_THRESHOLD) finishedAt[p.hash] = p.updatedAt
+    }
+    return { progressMap: progress, finishedAtMap: finishedAt }
   })
   /**
    * 阅读统计（每本累计 + 全局每日）。
@@ -1387,9 +1435,11 @@ export default function Library({ books, onOpen, onDelete, onGroup, onNotify }: 
               key={book.id}
               book={book}
               progress={progressMap[book.hash]}
+              finishedAt={finishedAtMap[book.hash]}
               pinned={pinnedIds.includes(book.id)}
               selected={selectedIds.has(book.id)}
               selectionMode={selectionMode}
+              stampStyle={stampStyle}
               onOpen={onOpen}
               onLongPress={startSelection}
               onToggleSelect={toggleSelect}

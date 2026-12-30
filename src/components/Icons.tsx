@@ -450,17 +450,99 @@ const iconPaths: Record<IconName, ReactNode> = {
   ),
 }
 
+export type IconVariant = 'linear' | 'crafted'
+
+/**
+ * 「手作徽章」风格导航图标：粗圆线 + 纸白填充 + 产品紫点缀。
+ * 只覆盖侧边栏用到的 6 枚，其余图标沿用上面的经典线性版本。
+ */
+const craftedIconPaths: Partial<Record<IconName, ReactNode>> = {
+  books: (
+    <>
+      <path d="M3.2 20.9h17.8" strokeWidth={2.5} />
+      <rect x="5.3" y="4.1" width="4.7" height="16.4" rx="1.7" fill="var(--icon-shape)" strokeWidth={2.5} />
+      <rect x="12.1" y="7.6" width="4.5" height="12.9" rx="1.7" fill="var(--icon-shape)" strokeWidth={2.5} />
+      <rect
+        x="17.4"
+        y="7.9"
+        width="4.3"
+        height="12.6"
+        rx="1.6"
+        fill="var(--icon-shape)"
+        strokeWidth={2.5}
+        transform="rotate(13 19.55 20.5)"
+      />
+      <circle cx="7.65" cy="8.5" r="1.3" fill="var(--accent)" stroke="none" />
+    </>
+  ),
+  lists: (
+    <>
+      <path
+        d="M5.9 4.3A1.8 1.8 0 0 1 7.7 2.5h3.1a1.8 1.8 0 0 1 1.8 1.8v16.4l-3.35-2.35L5.9 20.7z"
+        fill="var(--icon-shape)"
+        strokeWidth={2.5}
+      />
+      <path d="M16 7.3h4.1" strokeWidth={2.5} />
+      <path d="M16 12.1h2.5" stroke="var(--accent)" strokeWidth={2.8} />
+      <path d="M16 16.8h3.6" strokeWidth={2.5} />
+    </>
+  ),
+  tree: (
+    <>
+      <path d="M12 21v-8.6" strokeWidth={2.5} />
+      <path d="M12 15.5c-2.2-.3-3.9-1.5-5-3.3" strokeWidth={2.5} />
+      <path d="M12 13.7c1.9-.3 3.4-1.4 4.4-3.1" strokeWidth={2.5} />
+      <ellipse cx="12" cy="5.1" rx="3" ry="2.05" transform="rotate(-38 12 5.1)" fill="var(--icon-shape)" strokeWidth={2.5} />
+      <ellipse cx="5.5" cy="9.9" rx="2.65" ry="1.9" transform="rotate(30 5.5 9.9)" fill="var(--icon-shape)" strokeWidth={2.5} />
+      <ellipse cx="18.6" cy="9.9" rx="2.65" ry="1.9" transform="rotate(-28 18.6 9.9)" fill="var(--icon-shape)" strokeWidth={2.5} />
+      <circle cx="8.7" cy="14.2" r="1.25" fill="var(--accent)" stroke="none" />
+    </>
+  ),
+  notes: (
+    <>
+      <path
+        d="M5 6.4A2.9 2.9 0 0 1 7.9 3.5h8.2A2.9 2.9 0 0 1 19 6.4v7.4l-6.3 6.7H7.9A2.9 2.9 0 0 1 5 17.6z"
+        fill="var(--icon-shape)"
+        strokeWidth={2.5}
+      />
+      <path d="M19 13.8h-3.4a2 2 0 0 0-2 2v4.7" strokeWidth={2.5} />
+      <path d="M8.4 8.5h7" strokeWidth={2.5} />
+      <path d="M8.4 12.5h3.7" stroke="var(--accent)" strokeWidth={2.8} />
+    </>
+  ),
+  stats: (
+    <>
+      <rect x="4" y="13" width="4.2" height="7.6" rx="2.1" fill="var(--accent)" stroke="var(--accent)" strokeWidth={2.5} />
+      <rect x="9.9" y="8.3" width="4.2" height="12.3" rx="2.1" fill="var(--icon-shape)" strokeWidth={2.5} />
+      <rect x="15.8" y="3.8" width="4.2" height="16.8" rx="2.1" fill="var(--icon-shape)" strokeWidth={2.5} />
+    </>
+  ),
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="6.2" fill="var(--icon-shape)" strokeWidth={2.5} />
+      <path
+        d="M12 2.5v2.3M12 19.2v2.3M2.5 12h2.3M19.2 12h2.3M5.3 5.3l1.65 1.65M17.05 17.05l1.65 1.65M18.7 5.3l-1.65 1.65M6.95 17.05 5.3 18.7"
+        strokeWidth={2.5}
+      />
+      <circle cx="12" cy="12" r="2.35" fill="var(--accent)" stroke="none" />
+    </>
+  ),
+}
+
 export function Icon({
   name,
   size = 18,
   className,
   strokeWidth = 1.6,
+  variant = 'linear',
 }: {
   name: IconName
   size?: number
   /** 额外 class（例如导航胶囊里的方向翻转） */
   className?: string
   strokeWidth?: number
+  /** 侧边栏「手作徽章」风格；默认经典线性 */
+  variant?: IconVariant
 }) {
   return (
     <svg
@@ -475,7 +557,7 @@ export function Icon({
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      {iconPaths[name]}
+      {(variant === 'crafted' && craftedIconPaths[name]) || iconPaths[name]}
     </svg>
   )
 }

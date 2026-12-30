@@ -27,6 +27,8 @@
   --text-primary: #1d1d1f;
   --text-secondary: #86868b;
   --accent: var(--brand);
+  /* 导航图标的浅纸面填充（亮色下是纸白，暗色下换成淡淡的高光） */
+  --icon-shape: rgba(255, 255, 255, 0.78);
   --separator: rgba(0, 0, 0, 0.1);
   /* 评分星星的金色（只用于评分语义，不替代产品紫强调色） */
   --star: #e6a817;
@@ -88,6 +90,7 @@
     --text-secondary: #98989d;
     /* 暗色下提高明度，延续 Logo 紫相的同时保证文字与控件对比度 */
     --accent: #ad69d3;
+    --icon-shape: rgba(255, 255, 255, 0.09);
     --separator: rgba(255, 255, 255, 0.12);
     --star: #ffd60a;
     --shelf-wood-top: #b59678;
@@ -304,6 +307,27 @@ html.tauri .traffic-lights {
   transition: background 120ms ease;
 }
 
+/* 手作徽章：粗圆线图标外套 26px 陶面圆盘，行高略增以承托圆盘 */
+.sidebar[data-icon-style='crafted'] .nav-item {
+  gap: 6px;
+  height: 36px;
+  padding: 0 8px 0 6px;
+}
+
+.nav-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: linear-gradient(160deg, #f8f6f3, #e4e1dc);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.9),
+    0 3px 6px -4px rgba(44, 36, 32, 0.35);
+  transition: background 180ms ease, box-shadow 180ms ease;
+}
+
 .nav-item:hover { background: var(--bg-hover); }
 .nav-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* 选中态统一：淡紫底 + 品牌紫文字与图标（书架 / 正在阅读 / 书单 / 设置一致） */
@@ -314,7 +338,30 @@ html.tauri .traffic-lights {
 }
 .nav-item svg { flex-shrink: 0; opacity: 0.85; }
 .nav-item:hover svg { opacity: 1; }
+.sidebar[data-icon-style='crafted'] .nav-item svg { opacity: 0.9; }
 .nav-item.active svg { opacity: 1; color: var(--accent); }
+.nav-item.active .nav-icon {
+  background: linear-gradient(160deg, #f6effa, #e3d2ee);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.85),
+    0 4px 8px -4px rgba(92, 38, 126, 0.38);
+}
+
+@media (prefers-color-scheme: dark) {
+  .nav-icon {
+    background: linear-gradient(160deg, #38363e, #252329);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.09),
+      0 4px 8px -4px rgba(0, 0, 0, 0.6);
+  }
+
+  .nav-item.active .nav-icon {
+    background: linear-gradient(160deg, #463356, #2f2339);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.12),
+      0 4px 10px -4px rgba(0, 0, 0, 0.55);
+  }
+}
 
 .sidebar-bottom {
   margin-top: auto;
@@ -385,9 +432,9 @@ html.tauri .traffic-lights {
 .view-toggle button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .view-toggle button.active {
-  background: var(--segment-active);
-  color: var(--text-primary);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px rgba(122, 47, 168, 0.1);
 }
 
 /* 阅读概览（Bento）：左侧继续阅读轮播，右侧两张统计卡上下叠放（总高与左侧对齐） */
@@ -809,15 +856,25 @@ html.tauri .traffic-lights {
 .filter-chip:hover { background: var(--bg-hover); color: var(--text-primary); }
 .filter-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .filter-chip.active {
-  background: var(--bg-active);
-  color: var(--text-primary);
-  font-weight: 500;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 550;
+}
+
+.filter-chip.active:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .filter-count {
   color: var(--text-secondary);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+.filter-chip.active .filter-count {
+  color: var(--accent);
+  opacity: 0.72;
 }
 
 .shelf-grid {
@@ -1039,18 +1096,6 @@ html.tauri .traffic-lights {
   min-width: 0;
 }
 
-.book-title-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.book-title-row .book-title {
-  flex: 1;
-  min-width: 0;
-}
-
 .book-title {
   font-size: 13px;
   font-weight: 600;
@@ -1058,22 +1103,6 @@ html.tauri .traffic-lights {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-/* 新导入书籍的「新增」字块：贴在书名行右侧 */
-.book-new-badge {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  height: 18px;
-  padding: 0 7px;
-  border-radius: 999px;
-  background: var(--success-soft);
-  color: var(--success);
-  font-size: 10.5px;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
 }
 
 /* 阅读百分比（等宽数字避免跳动）；未读时留空占位，保持卡片等高 */
@@ -1153,12 +1182,12 @@ html.tauri .traffic-lights {
 .feature-card-title {
   display: -webkit-box;
   max-width: 67%;
-  height: 2.16em;
+  height: 2.44em;
   overflow: hidden;
-  font-size: clamp(18px, 2vw, 23px);
-  font-weight: 720;
-  line-height: 1.08;
-  letter-spacing: -0.035em;
+  font-size: clamp(18px, 1.9vw, 21px);
+  font-weight: 640;
+  line-height: 1.22;
+  letter-spacing: -0.015em;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
@@ -1168,10 +1197,10 @@ html.tauri .traffic-lights {
   align-items: baseline;
   gap: 6px;
   max-width: 67%;
-  margin-top: 9px;
+  margin-top: 8px;
   overflow: hidden;
-  color: #252527;
-  font-size: 12px;
+  color: rgba(24, 24, 26, 0.56);
+  font-size: 11.5px;
   line-height: 1.3;
   white-space: nowrap;
 }
@@ -1184,9 +1213,9 @@ html.tauri .traffic-lights {
 
 .feature-card-by {
   flex-shrink: 0;
-  color: rgba(24, 24, 26, 0.46);
-  font-size: 10px;
-  letter-spacing: 0.04em;
+  color: rgba(24, 24, 26, 0.36);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
 }
 
 .feature-card-cover {
@@ -1220,39 +1249,213 @@ html.tauri .traffic-lights {
 
 .feature-card-status {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 7px;
   color: rgba(255, 255, 255, 0.76);
   font-size: 12px;
   line-height: 1.2;
 }
 
-.feature-card-status .book-new-badge {
-  height: 17px;
-  padding: 0 6px;
-  background: rgba(255, 255, 255, 0.17);
-  color: #fff;
+/* 已读完：微倾的「读毕」藏书章替代状态文字；设置页「已读章印」可选暖白 / 朱砂与章形 */
+/* 读完纪念邮票 + 读毕章印：邮票略斜、章印压在邮票右缘，日期在整组下方 */
+.feature-card-philately {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
 }
 
-.feature-card-percent {
-  margin-top: 5px;
-  color: transparent;
-  background: linear-gradient(180deg, #fff 18%, rgba(255, 255, 255, 0.76) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  font-size: clamp(28px, 2.35vw, 34px);
+.feature-card-philately-pair {
+  display: inline-flex;
+  align-items: center;
+}
+
+.feature-card-postage {
+  display: block;
+  flex-shrink: 0;
+  width: 56px;
+  height: 42px;
+  transform: rotate(-3deg);
+  transform-origin: 30% 70%;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.32));
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.feature-card:hover .feature-card-postage {
+  transform: rotate(0deg) scale(1.03);
+}
+
+.feature-card-philately .feature-card-stamp-group {
+  position: relative;
+  z-index: 1;
+  margin-left: -8px;
+  transform: translateY(-1px);
+}
+
+/* 章印右侧的盖销波浪线，颜色跟随章印印泥 */
+.feature-card-cancel {
+  display: block;
+  flex-shrink: 0;
+  width: 24px;
+  height: 20px;
+  margin-left: -4px;
+  color: rgba(255, 246, 234, 0.76);
+}
+
+.feature-card-cancel svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.feature-card-philately[data-style^='vermilion'] .feature-card-cancel {
+  color: #ff9a7e;
+}
+
+.feature-card-stamp-group {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.feature-card-stamp {
+  --stamp-ink: rgba(255, 246, 234, 0.94);
+  --stamp-line: rgba(255, 244, 230, 0.82);
+  --stamp-inner: rgba(255, 244, 230, 0.38);
+  --stamp-fill: rgba(255, 244, 230, 0.06);
+  --stamp-speck: rgba(255, 244, 230, 0.2);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 31px;
+  padding: 2px 0 3px;
+  border: 1.4px solid var(--stamp-line);
+  border-radius: 4px;
+  background:
+    radial-gradient(circle at 26% 28%, var(--stamp-speck) 0 0.7px, transparent 1px),
+    radial-gradient(circle at 70% 72%, var(--stamp-speck) 0 0.7px, transparent 1px),
+    var(--stamp-fill);
+  color: var(--stamp-ink);
+  font-family: "Songti SC", "STSong", "Noto Serif SC", "SimSun", serif;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-indent: 0.08em;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  transform: rotate(-5deg);
+  transform-origin: left center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.feature-card-stamp::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border: 0.75px solid var(--stamp-inner);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+/* 横排：暖白 / 朱砂共用章形 */
+.feature-card-stamp[data-style='ivory-horizontal'],
+.feature-card-stamp[data-style='vermilion-horizontal'] {
+  width: auto;
+  height: 22px;
+  padding: 0 7px 1px;
+  border-radius: 5px;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-indent: 0.16em;
+  writing-mode: horizontal-tb;
+}
+
+/* 圆章 */
+.feature-card-stamp[data-style='ivory-round'] {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 9.5px;
+  letter-spacing: 0;
+  text-indent: 0;
+  writing-mode: horizontal-tb;
+}
+
+.feature-card-stamp[data-style='ivory-round']::before {
+  inset: 2.5px;
+  border-radius: 50%;
+}
+
+/* 朱砂：朱文（描边 + 淡底） */
+.feature-card-stamp[data-style='vermilion-vertical'],
+.feature-card-stamp[data-style='vermilion-horizontal'] {
+  --stamp-ink: #ff9a7e;
+  --stamp-line: rgba(255, 142, 112, 0.92);
+  --stamp-inner: rgba(255, 142, 112, 0.42);
+  --stamp-fill: rgba(255, 120, 90, 0.08);
+  --stamp-speck: rgba(255, 142, 112, 0.22);
+}
+
+/* 朱砂白文：实底反白字 */
+.feature-card-stamp[data-style='vermilion-solid'] {
+  --stamp-ink: #fff6ef;
+  --stamp-line: rgba(255, 137, 108, 0.95);
+  --stamp-inner: rgba(255, 235, 220, 0.5);
+  background: linear-gradient(155deg, #e8644c, #c9483a);
+}
+
+.feature-card:hover .feature-card-stamp {
+  transform: rotate(-3deg) scale(1.04);
+}
+
+/* 章印下方的读完日期，颜色跟随章印印泥（暖白 / 朱砂） */
+.feature-card-stamp-date {
+  color: rgba(255, 246, 234, 0.6);
+  font-size: 8.5px;
   font-weight: 600;
   line-height: 1;
-  letter-spacing: -0.045em;
+  letter-spacing: 0.06em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
+.feature-card-philately[data-style^='vermilion'] .feature-card-stamp-date {
+  color: rgba(255, 160, 132, 0.86);
+}
+
+.feature-card-percent {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  margin-top: 5px;
+  color: #fff;
+  font-size: clamp(28px, 2.3vw, 32px);
+  font-weight: 620;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.feature-card-percent-unit {
+  color: rgba(255, 255, 255, 0.68);
+  font-size: 0.45em;
+  font-weight: 520;
+  letter-spacing: 0;
+}
+
 .feature-card-ring {
   flex-shrink: 0;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   margin-bottom: 1px;
 }
 
@@ -1264,10 +1467,10 @@ html.tauri .traffic-lights {
 
 .feature-card-ring circle {
   fill: none;
-  stroke-width: 4.6;
+  stroke-width: 3.4;
 }
 
-.feature-card-ring-track { stroke: rgba(255, 255, 255, 0.24); }
+.feature-card-ring-track { stroke: rgba(255, 255, 255, 0.32); }
 .feature-card-ring-value { stroke-linecap: round; }
 
 /* 书架视图：固定行高的实木搁板 + 随封面生成纹理的竖立书脊 */
@@ -1382,8 +1585,7 @@ html.tauri .traffic-lights {
 }
 
 .shelf-spine-check,
-.shelf-spine-pin,
-.shelf-spine-new {
+.shelf-spine-pin {
   position: absolute;
   top: 4px;
   z-index: 3;
@@ -1413,17 +1615,6 @@ html.tauri .traffic-lights {
 
 .shelf-spine-check svg { stroke-width: 2.4; }
 .shelf-spine-pin { left: 3px; }
-
-.shelf-spine-new {
-  right: 3px;
-  height: 16px;
-  padding: 0 3px;
-  border-radius: 5px;
-  background: rgba(31, 137, 69, 0.9);
-  font-size: 8px;
-  font-weight: 700;
-  line-height: 1;
-}
 
 .shelf-spine-more {
   top: -11px;
@@ -2500,6 +2691,104 @@ html.tauri .traffic-lights {
   font-family: var(--font-sans);
   font-size: 12px;
   color: var(--text-primary);
+}
+
+/* ===== 黑白手绘空态插画 =====
+ * 三张图都是透明底的单色墨线：亮色用深墨，暗色由 <picture> 切到暖纸色墨线。
+ * 不铺白底卡片、不反相。三个空态共用同一套面板：520px 宽、插画框 224px 高、
+ * 同一标题/正文字号，并各自用 margin/padding 把插画顶边对齐到 content 顶部 132px。
+ */
+.ink-empty-panel {
+  width: min(100%, 520px);
+  max-width: 520px;
+  margin-inline: auto;
+  padding-inline: 0;
+  box-sizing: border-box;
+}
+
+.ink-illustration {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 224px;
+  max-width: 100%;
+  padding: 0;
+  background: none;
+  box-sizing: border-box;
+}
+
+.ink-illustration picture {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.ink-illustration img {
+  display: block;
+  width: auto;
+  height: 100%;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.empty-state--ink {
+  width: min(100%, 520px);
+  max-width: 520px;
+  margin: 132px auto 0;
+  padding: 0 0 30px;
+}
+
+.ink-empty-panel .ink-empty-title {
+  margin: 10px 0 0;
+  font-family: inherit;
+  font-size: 23px;
+  font-weight: 640;
+  line-height: 1.3;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+}
+
+.ink-empty-panel .ink-empty-copy {
+  max-width: 380px;
+  min-height: 44px;
+  margin: 8px auto 0;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.65;
+  color: var(--text-secondary);
+  text-wrap: balance;
+}
+
+.empty-state-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  margin-top: 18px;
+  padding: 0 17px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: 0 5px 14px -6px var(--accent);
+  transition: filter 120ms ease, transform 120ms ease;
+}
+
+.empty-state-cta:hover { filter: brightness(1.08); }
+.empty-state-cta:active { transform: scale(0.98); }
+.empty-state-cta:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 520px) {
+  .empty-state--ink { margin-top: 48px; padding-bottom: 24px; }
+  .ink-illustration { height: 188px; }
 }
 
 /* ===== 阅读视图 ===== */
@@ -3844,7 +4133,11 @@ html.tauri .traffic-lights {
   .feature-card-cover { right: 6%; width: 32%; }
   .feature-card-foot { padding: 0 12px 12px; }
   .feature-card-percent { font-size: 28px; }
-  .feature-card-ring { width: 32px; height: 32px; }
+  .feature-card-ring { width: 30px; height: 30px; }
+  .feature-card-postage { width: 46px; height: 34.5px; }
+  .feature-card-philately .feature-card-stamp-group { margin-left: -6px; }
+  .feature-card-cancel { width: 20px; height: 17px; margin-left: -3px; }
+  .feature-card-stamp-date { font-size: 8px; letter-spacing: 0.04em; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4024,10 +4317,10 @@ html.tauri .traffic-lights {
 .settings-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .settings-seg button.active {
-  background: var(--segment-active);
-  color: var(--text-primary);
+  background: var(--accent-soft);
+  color: var(--accent);
   font-weight: 550;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(122, 47, 168, 0.1);
 }
 
 .settings-chips {
@@ -4062,6 +4355,126 @@ html.tauri .traffic-lights {
   font-size: 11.5px;
   line-height: 1.55;
   color: var(--text-secondary);
+}
+
+/* 已读章印：六枚带深色衬底的样章，直接复用卡片上的 .feature-card-stamp */
+.settings-stamp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.settings-stamp-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 3px;
+  border-radius: 10px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.2;
+  transition: color 120ms ease;
+}
+
+.settings-stamp-option:hover { color: var(--text-primary); }
+.settings-stamp-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.settings-stamp-tile {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 64px;
+  border-radius: 9px;
+  background:
+    radial-gradient(85% 90% at 82% 8%, rgba(255, 255, 255, 0.09), transparent 62%),
+    linear-gradient(155deg, #3d2d48, #1e1825);
+  box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.26);
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+.settings-stamp-option:hover .settings-stamp-tile {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 0 0 1px rgba(127, 127, 127, 0.36),
+    0 3px 8px rgba(18, 12, 24, 0.16);
+}
+
+.settings-stamp-option.active {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.settings-stamp-option.active .settings-stamp-tile {
+  box-shadow:
+    0 0 0 2px var(--bg-elevated),
+    0 0 0 3.5px var(--accent),
+    0 3px 8px rgba(18, 12, 24, 0.16);
+}
+
+.settings-stamp-note { margin-top: 10px; }
+
+/* 侧边栏图标：两枚预览格展示经典线性 / 手作徽章（复用真实图标与 .nav-icon 圆盘） */
+.settings-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.settings-icon-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 3px;
+  border-radius: 10px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.2;
+  transition: color 120ms ease;
+}
+
+.settings-icon-option:hover { color: var(--text-primary); }
+.settings-icon-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.settings-icon-tile {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 56px;
+  border-radius: 9px;
+  background: var(--bg-hover);
+  box-shadow: inset 0 0 0 1px var(--separator);
+  color: var(--text-primary);
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+.settings-icon-glyphs {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.settings-icon-glyphs > svg { opacity: 0.82; }
+
+.settings-icon-option:hover .settings-icon-tile {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 0 0 1px var(--separator),
+    0 3px 8px rgba(0, 0, 0, 0.1);
+}
+
+.settings-icon-option.active {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.settings-icon-option.active .settings-icon-tile {
+  box-shadow:
+    0 0 0 2px var(--bg-elevated),
+    0 0 0 3.5px var(--accent),
+    0 3px 8px rgba(0, 0, 0, 0.1);
 }
 
 /* 手帐配色：三行（书壳 / 页码 / 日期）× 一组圆形色块 */
@@ -4451,22 +4864,10 @@ html.tauri .traffic-lights {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 64px 24px 96px;
-}
-
-.bl-empty h2 {
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  margin-bottom: 8px;
-}
-
-.bl-empty p {
-  max-width: 320px;
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--text-secondary);
-  margin-bottom: 20px;
+  width: min(100%, 520px);
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 60px 0 56px;
 }
 
 /* 单个书单舞台 */
@@ -6099,17 +6500,358 @@ html.tauri .traffic-lights {
 .stats-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .stats-seg button.active {
-  background: var(--segment-active);
-  color: var(--text-primary);
+  background: var(--accent-soft);
+  color: var(--accent);
   font-weight: 550;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(122, 47, 168, 0.1);
 }
 
-.stats-rhythm {
+.stats-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 20px;
+  align-items: start;
+}
+
+.stats-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* 月历卡：日期数字 + 当天读得最久的两本书封面拼贴 */
+.stats-calendar-card {
+  padding: 18px 18px 14px;
+  border-radius: 20px;
+  border: 1px solid var(--separator);
+  background: var(--bg-elevated);
+}
+
+.stats-calendar-head {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.stats-month-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--text-primary);
+  transition: background 120ms ease, opacity 120ms ease;
+}
+
+.stats-month-btn:hover:not(:disabled) { background: var(--bg-hover); }
+.stats-month-btn:disabled { opacity: 0.28; cursor: default; }
+.stats-month-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.stats-month-title { text-align: center; }
+
+.stats-month-title h2 {
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.stats-month-title span {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.stats-weekdays span {
+  padding: 2px 0 4px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.stats-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.stats-day {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: 3px;
+  min-width: 0;
+  height: 78px;
+  padding: 5px 3px 4px;
+  border-radius: 12px;
+  color: var(--text-primary);
+  transition: background 120ms ease, box-shadow 120ms ease;
+}
+
+button.stats-day:hover { background: var(--bg-hover); }
+button.stats-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.stats-day.outside { color: var(--text-secondary); opacity: 0.32; pointer-events: none; }
+.stats-day.selected {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.stats-day-num {
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-day.today .stats-day-num {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 650;
+}
+
+@media (prefers-color-scheme: dark) {
+  .stats-day.today .stats-day-num { color: #1d1d1f; }
+}
+
+.stats-day-covers {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  width: 100%;
+  padding-bottom: 2px;
+}
+
+.stats-cover {
+  display: block;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--bg-hover);
+}
+
+.stats-cover-fallback {
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.94);
+  font-weight: 650;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+.stats-day-cover {
+  width: 26px;
+  height: 36px;
+  border-radius: 3px;
+  box-shadow: 0 3px 7px rgba(0, 0, 0, 0.22);
+}
+
+.stats-day-cover.stats-cover-fallback { font-size: 12px; }
+
+.stats-day-covers > .stats-day-cover:first-child { transform: rotate(-2deg); }
+.stats-day-covers > .stats-day-cover + .stats-day-cover {
+  margin-left: -8px;
+  transform: rotate(4deg) translateY(1px);
+}
+
+.stats-day-minutes {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  margin-top: auto;
+  margin-bottom: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 当天时间线 */
+.stats-timeline-card {
+  padding: 18px;
+  border-radius: 20px;
+  border: 1px solid var(--separator);
+  background: var(--bg-elevated);
+}
+
+.stats-timeline-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.stats-timeline-head h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.stats-timeline-weekday {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.stats-timeline-summary {
+  margin-top: 3px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.stats-timeline-total {
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-session-list {
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+}
+
+.stats-session {
+  display: grid;
+  grid-template-columns: 84px 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  border-top: 1px solid var(--separator);
+}
+
+.stats-session:first-child {
+  padding-top: 4px;
+  border-top: none;
+}
+
+.stats-session-time {
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.stats-session-cover {
+  width: 40px;
+  height: 56px;
+  border-radius: 5px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.16);
+}
+
+.stats-session-cover.stats-cover-fallback { font-size: 15px; }
+
+.stats-session-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.stats-session-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.stats-session-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-timeline-note {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.6;
+  padding: 2px 0 4px;
+}
+
+/* 阅读节律：保留 24 小时环，缩成右侧小卡 */
+.stats-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 14px 18px;
+  border-radius: 20px;
+  border: 1px solid var(--separator);
+  background: var(--bg-elevated);
+}
+
+.stats-side-head {
+  width: 100%;
+  text-align: left;
+}
+
+.stats-side-head h2 {
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.stats-side-head p {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.stats-side .stats-seg {
+  display: flex;
+  align-self: stretch;
+}
+
+.stats-side .stats-seg button {
+  flex: 1;
+  padding: 0 4px;
+}
+
+.stats-side .rhythm-card {
+  width: min(100%, 236px);
+  margin-top: 2px;
 }
 
 .stats-hint {
@@ -6237,9 +6979,25 @@ html.tauri .traffic-lights {
   color: var(--rhythm-ink);
 }
 
+@media (max-width: 900px) {
+  .stats-layout { grid-template-columns: minmax(0, 1fr); }
+  .stats-side .rhythm-card { width: min(100%, 260px); }
+}
+
 @media (max-width: 560px) {
   .stats-page { padding: 20px 16px 36px; }
   .stats-head h1 { font-size: 21px; }
+  .stats-head { margin-bottom: 18px; }
+  .stats-calendar-card,
+  .stats-timeline-card { padding: 14px 10px 10px; border-radius: 16px; }
+  .stats-timeline-card { padding: 14px 12px 12px; }
+  .stats-calendar-head { margin-bottom: 8px; }
+  .stats-day { height: 68px; border-radius: 10px; }
+  .stats-day-cover { width: 22px; height: 30px; }
+  .stats-day-cover.stats-cover-fallback { font-size: 11px; }
+  .stats-day-covers > .stats-day-cover + .stats-day-cover { margin-left: -7px; }
+  .stats-session { grid-template-columns: 72px 34px minmax(0, 1fr); gap: 9px; }
+  .stats-session-cover { width: 34px; height: 48px; }
 }
 
 /* ---- 读树页：读完一本，枝头长出一片叶子 ---- */
@@ -6446,6 +7204,15 @@ html.tauri .traffic-lights {
 .rt-leaf[data-tone='4'] { --rt-leaf-fill: #3f8a58; --rt-leaf-deep: #2f6c43; --rt-leaf-vein: #bcdcc6; }
 .rt-leaf[data-tone='5'] { --rt-leaf-fill: #94b24f; --rt-leaf-deep: #718a39; --rt-leaf-vein: #edf1ce; }
 
+/* 被选中的叶子也稍微亮一点（悬停 / 键盘聚焦时仍有更大的放大反馈） */
+.rt-leaf.is-selected { z-index: 8; }
+.rt-leaf.is-selected .rt-leaf-art {
+  transform: rotate(var(--angle)) scale(calc(var(--leaf-total-scale) * 1.14));
+  filter:
+    drop-shadow(0 0 5px rgba(122, 47, 168, 0.5))
+    drop-shadow(0 3px 4px rgba(38, 64, 27, 0.24));
+}
+
 .rt-leaf:hover { z-index: 9; }
 .rt-leaf:hover .rt-leaf-art,
 .rt-leaf:focus-visible .rt-leaf-art {
@@ -6520,6 +7287,18 @@ html.tauri .traffic-lights {
   text-wrap: balance;
 }
 
+/* 无叶空态：用一张人物插画替掉空的树舞台，标题和按钮只留一份 */
+.rt-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 520px);
+  max-width: 520px;
+  margin-inline: auto;
+  padding: 30px 0 44px;
+  text-align: center;
+}
+
 .rt-books {
   margin-top: 22px;
   container-type: inline-size;
@@ -6580,6 +7359,18 @@ html.tauri .traffic-lights {
 .rt-book-row:active { transform: scale(0.992); }
 .rt-book-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* 叶子点选后对应的书目卡片：品牌紫描边 + 柔光 + 轻微抬起，一眼看出选中的是哪一本 */
+.rt-book-row[data-selected='true'] {
+  background: var(--rt-book-card-bg-hover);
+  transform: translateY(-2px);
+  /* 滚到可见位置时给描边 / 柔光留一圈呼吸空间，不被视口边缘切掉 */
+  scroll-margin-block: 28px;
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 0 0 6px var(--accent-soft),
+    0 14px 32px rgba(58, 30, 88, 0.16);
+}
+
 /* 参考图的拍立得式封面：白边、略向左倾、压在浅灰卡片上 */
 .rt-book-cover-frame {
   display: block;
@@ -6595,6 +7386,12 @@ html.tauri .traffic-lights {
 .rt-book-row:hover .rt-book-cover-frame {
   transform: rotate(-2deg) translateY(-3px) scale(1.02);
 }
+
+.rt-book-row[data-selected='true'] .rt-book-cover-frame {
+  transform: rotate(-2deg) translateY(-3px) scale(1.02);
+}
+
+.rt-book-row[data-selected='true'] .rt-book-notes { color: var(--accent); }
 
 .rt-book-cover {
   width: 100%;

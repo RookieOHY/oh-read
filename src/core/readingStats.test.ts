@@ -274,10 +274,15 @@ describe('书籍统计存取', () => {
     expect(loadBookStats('hash-b')).toEqual({ totalSeconds: 20, lastReadAt: 2 })
   })
 
-  it('loadAllStats 按 hash 汇总，忽略每日键与坏数据', () => {
+  it('loadAllStats 按 hash 汇总，忽略每日 / 小时 / 会话键与坏数据', () => {
     saveBookStats('hash-a', { totalSeconds: 10, lastReadAt: 1 })
     saveBookStats('hash-b', { totalSeconds: 20, lastReadAt: 2 })
     saveDailyStats({ '2026-12-27': 99 })
+    saveHourlyStats({ '2026-12-27': Array.from({ length: 24 }, () => 0).map((_, i) => (i === 9 ? 60 : 0)) })
+    localStorage.setItem(
+      'oread.stats.sessions.v1',
+      JSON.stringify([{ id: 1, hash: 'hash-a', startedAt: 1, endedAt: 2, seconds: 1, pages: 0 }]),
+    )
     localStorage.setItem('oread.stats.corrupt', 'not-json')
     expect(loadAllStats()).toEqual({
       'hash-a': { totalSeconds: 10, lastReadAt: 1 },

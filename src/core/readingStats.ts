@@ -29,8 +29,12 @@ export const FLUSH_MS = 30_000
 const BOOK_KEY_PREFIX = 'oread.stats.'
 export const DAILY_STATS_KEY = 'oread.stats.daily.v1'
 export const HOURLY_STATS_KEY = 'oread.stats.hourly.v1'
+/** 分次阅读会话日志（统计页月历下方的时间线） */
+export const SESSIONS_STATS_KEY = 'oread.stats.sessions.v1'
 /** 小时桶的保留天数：足够覆盖「年度」滚动窗口（365 天），再留 1 天余量 */
 export const HOURLY_RETENTION_DAYS = 366
+/** 会话日志保留天数：与小时桶一致，覆盖年度窗口 */
+export const SESSIONS_RETENTION_DAYS = 366
 const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/
 
 /** 最近一次打开阅读器产生的会话统计（日票里的「本次」使用它） */
@@ -408,7 +412,15 @@ export function loadAllStats(): Record<string, BookReadingStats> {
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i)
-      if (!key || !key.startsWith(BOOK_KEY_PREFIX) || key === DAILY_STATS_KEY) continue
+      if (
+        !key ||
+        !key.startsWith(BOOK_KEY_PREFIX) ||
+        key === DAILY_STATS_KEY ||
+        key === HOURLY_STATS_KEY ||
+        key === SESSIONS_STATS_KEY
+      ) {
+        continue
+      }
       try {
         const raw = localStorage.getItem(key)
         if (!raw) continue

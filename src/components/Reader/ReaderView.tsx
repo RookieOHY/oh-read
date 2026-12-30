@@ -227,6 +227,8 @@ export default function ReaderView({
     overall: number
     location?: { current: number; total: number }
   } | null>(null)
+  /** 实时全书进度（0–1）：阅读会话日志记录进度区间用 */
+  const readingOverallRef = useRef<number | null>(null)
   /** 目录数据（book.toc，打开后取一次） */
   const [toc, setToc] = useState<FoliateTocItem[]>([])
   /** 当前章节 href（relocate 的 tocItem.href → 目录高亮） */
@@ -252,7 +254,7 @@ export default function ReaderView({
   const onDocPointerDown = useCallback(() => setTypeSection(null), [])
   /** 阅读时长统计：书籍打开完成（ready）后才开始计时；返回稳定的活动上报回调 */
   const { noteActivity: noteReadingActivity, startedAtRef: readingSessionStartedAtRef } =
-    useReadingClock(book.hash, ready)
+    useReadingClock(book.hash, ready, readingOverallRef)
 
   /**
    * 全书搜索状态放在这里（不是搜索面板里）：
@@ -379,6 +381,7 @@ export default function ReaderView({
           const start = sections[index] ?? 0
           const end = sections[index + 1] ?? 1
           const overall = Math.min(1, start + (end - start) * (fraction ?? 0))
+          readingOverallRef.current = overall
           setPercent(Math.round(overall * 100))
           const location =
             rawLocation &&

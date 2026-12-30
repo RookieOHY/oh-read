@@ -29,6 +29,7 @@ import {
 import { listAnnotations } from '../../core/Storage'
 import BookCover from '../BookCover'
 import { Icon } from '../Icons'
+import InkIllustration from '../InkIllustration'
 import BookReviewModal from '../Library/BookReviewModal'
 import BookTreeDetail, { type AnnotationsPhase } from './BookTreeDetail'
 import ReadingTreeArt, { type TreeLeaf } from './ReadingTreeArt'
@@ -45,23 +46,28 @@ interface Props {
 function TreeBookRow({
   entry,
   highlightCount,
+  selected,
   onOpen,
 }: {
   entry: FinishedBookEntry
   /** undefined = 划线数量仍在下标读取中 */
   highlightCount?: number
+  /** 是否被上方叶子选中（高亮整张书目卡片） */
+  selected: boolean
   onOpen: (trigger: HTMLElement) => void
 }) {
   const { book } = entry
   const notesLabel = highlightCount == null ? '… 条笔记' : `${highlightCount} 条笔记`
   return (
-    <li className="rt-book-item">
+    <li className={`rt-book-item${selected ? ' is-selected' : ''}`}>
       <button
         type="button"
         className="rt-book-row"
+        data-book-id={book.id}
+        data-selected={selected ? 'true' : undefined}
         onClick={event => onOpen(event.currentTarget)}
         title={`${book.author || '未知作者'} · ${notesLabel}`}
-        aria-label={`查看《${book.title}》的评论与划线，${notesLabel}`}
+        aria-label={`${selected ? '已选中：' : ''}查看《${book.title}》的评论与划线，${notesLabel}`}
       >
         <span className="rt-book-cover-frame" aria-hidden="true">
           <BookCover book={book} className="rt-book-cover" />
@@ -114,6 +120,9 @@ export default function ReadingTree({ books, onOpenBook, onGoLibrary, onNotify }
   } | null>(null)
   /** 关闭详情后把焦点还给刚才那一行，键盘用户不丢位置 */
   const detailTriggerRef = useRef<HTMLElement | null>(null)
+  /** 叶子点选后，下方被选中的那一本（高亮对应的书目卡片） */
+  const [selectedBookId, setSelectedBookId] = useState<string | null>(null)
+  const bookListRef = useRef<HTMLUListElement>(null)
 
   const detailEntry = useMemo(
     () => finished.find(entry => entry.book.id === detailBookId) ?? null,
@@ -179,8 +188,31 @@ export default function ReadingTree({ books, onOpenBook, onGoLibrary, onNotify }
 
   const openDetail = useCallback((book: BookMetaLite, trigger: HTMLElement | null) => {
     detailTriggerRef.current = trigger
+    // 直接点书目卡片时也让这一行保持选中，关闭详情后仍能看到刚才看的是哪一本
+    setSelectedBookId(book.id)
     setEditingReview(false)
     setDetailBookId(book.id)
+  }, [])
+
+  /**
+   * 点树叶：在下方「树上的书」里选中对应的书目卡片（不再直接打开书）。
+   * 卡片若在视口外就滚到可见处；键盘从叶子触发时把焦点交给这一行，回车即可看详情。
+   */
+  const selectBookFromLeaf = useCallback((book: BookMetaLite) => {
+    setSelectedBookId(book.id)
+    window.requestAnimationFrame(() => {
+      const row = Array.from(
+        bookListRef.current?.querySelectorAll<HTMLElement>('.rt-book-row') ?? [],
+      ).find(el => el.dataset.bookId === book.id)
+      if (!row) return
+      const reduce =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      row.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' })
+      if (document.activeElement?.classList.contains('rt-leaf')) {
+        row.focus({ preventScroll: true })
+      }
+    })
   }, [])
 
   const closeDetail = useCallback(() => {
@@ -232,6 +264,10 @@ export default function ReadingTree({ books, onOpenBook, onGoLibrary, onNotify }
   )
 
   const hasLeaves = finished.length > 0
+  /** 书单变化（删书 / 进度变化）后，失效的选中值按未选中处理，不卡在旧卡片上 */
+  const selectedListedId = listedBooks.some(entry => entry.book.id === selectedBookId)
+    ? selectedBookId
+    : null
 
   return (
     <div className="reading-tree" role="region" aria-label="读树">
@@ -248,52 +284,51 @@ export default function ReadingTree({ books, onOpenBook, onGoLibrary, onNotify }
         </span>
       </header>
 
-      <section className="rt-stage" aria-label="我的阅读树">
-        <ReadingTreeArt
-          leaves={leaves}
-          onOpenBook={book => onOpenBook(book)}
-        />
-      </section>
+      {hasLeaves ? (
+        <>
+          <section className="rt-stage" aria-label="我的阅读树">
+            <ReadingTreeArt
+              leaves={leaves}
+              selectedBookId={selectedListedId}
+              onSelectBook={selectBookFromLeaf}
+            />
+          </section>
 
-      <p className="rt-caption">
-        {hasLeaves
-          ? '轻点叶子，重温一本书；点下方书目，回看评论与划线。'
-          : '这里还空着。读完第一本书，枝头就会长出第一片新叶。'}
-      </p>
+          <p className="rt-caption">
+            轻点叶子，在下方选中对应的书；点书目，回看评论与划线。
+          </p>
 
-      <section className="rt-books" aria-labelledby="rt-books-title">
-        <div className="rt-books-head">
-          <h2 id="rt-books-title">树上的书</h2>
-          {hasLeaves && <span>{finished.length} 本读完</span>}
-        </div>
-
-        {hasLeaves ? (
-          <ul className="rt-book-list">
-            {listedBooks.map(entry => (
-              <TreeBookRow
-                key={entry.book.id}
-                entry={entry}
-                highlightCount={highlightCounts[entry.book.hash]}
-                onOpen={trigger => openDetail(entry.book, trigger)}
-              />
-            ))}
-          </ul>
-        ) : (
-          <div className="rt-books-empty">
-            <span className="rt-books-empty-icon" aria-hidden="true">
-              <Icon name="tree" size={28} />
-            </span>
-            <div>
-              <h3>树还没有叶子</h3>
-              <p>从书架上挑一本开始读。读完时，它会自己长在这里。</p>
+          <section className="rt-books" aria-labelledby="rt-books-title">
+            <div className="rt-books-head">
+              <h2 id="rt-books-title">树上的书</h2>
+              <span>{finished.length} 本读完</span>
             </div>
-            <button type="button" className="rt-go-library" onClick={onGoLibrary}>
-              <Icon name="books" size={16} />
-              <span>去书架</span>
-            </button>
-          </div>
-        )}
-      </section>
+            <ul className="rt-book-list" ref={bookListRef}>
+              {listedBooks.map(entry => (
+                <TreeBookRow
+                  key={entry.book.id}
+                  entry={entry}
+                  highlightCount={highlightCounts[entry.book.hash]}
+                  selected={selectedListedId === entry.book.id}
+                  onOpen={trigger => openDetail(entry.book, trigger)}
+                />
+              ))}
+            </ul>
+          </section>
+        </>
+      ) : (
+        <section className="rt-empty ink-empty-panel" aria-labelledby="rt-empty-title">
+          <InkIllustration name="tree" />
+          <h2 id="rt-empty-title" className="ink-empty-title">
+            树还没有叶子
+          </h2>
+          <p className="ink-empty-copy">从书架上挑一本开始读。读完时，它会自己长在这里。</p>
+          <button type="button" className="empty-state-cta" onClick={onGoLibrary}>
+            <Icon name="books" size={16} />
+            <span>去书架</span>
+          </button>
+        </section>
+      )}
 
       {detailEntry && (
         <BookTreeDetail

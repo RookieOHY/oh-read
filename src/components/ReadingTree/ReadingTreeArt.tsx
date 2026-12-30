@@ -25,7 +25,10 @@ export interface TreeLeaf {
 
 interface Props {
   leaves: readonly TreeLeaf[]
-  onOpenBook: (book: BookMetaLite) => void
+  /** 当前选中的书（对应叶子会亮一点，下方书目卡片由父组件高亮） */
+  selectedBookId?: string | null
+  /** 点击叶子：在下方「树上的书」里选中对应的书目（不再直接打开书） */
+  onSelectBook: (book: BookMetaLite) => void
 }
 
 const BRANCH_PATHS = TREE_BRANCHES.map(branch => ({
@@ -52,7 +55,11 @@ function leafScaleForCount(count: number): number {
   return 0.62
 }
 
-export default function ReadingTreeArt({ leaves, onOpenBook }: Props) {
+export default function ReadingTreeArt({
+  leaves,
+  selectedBookId = null,
+  onSelectBook,
+}: Props) {
   const twigs = useMemo(() => defaultTwigPaths(), [])
   const leafScale = leafScaleForCount(leaves.length)
   const newestSlot = leaves.length > 0 ? leaves[leaves.length - 1].placement.slot : -1
@@ -120,6 +127,7 @@ export default function ReadingTreeArt({ leaves, onOpenBook }: Props) {
         {leaves.map(({ entry, placement }) => {
           const { book } = entry
           const newest = placement.slot === newestSlot
+          const selected = selectedBookId === book.id
           const style = {
             left: `${(placement.x / TREE_VIEWBOX.width) * 100}%`,
             top: `${(placement.y / TREE_VIEWBOX.height) * 100}%`,
@@ -132,11 +140,16 @@ export default function ReadingTreeArt({ leaves, onOpenBook }: Props) {
             <button
               key={book.id}
               type="button"
-              className={`rt-leaf${newest ? ' rt-leaf-new' : ''}`}
+              className={`rt-leaf${newest ? ' rt-leaf-new' : ''}${selected ? ' is-selected' : ''}`}
               style={style}
               data-tone={placement.tone}
-              aria-label={`重温《${book.title}》`}
-              onClick={() => onOpenBook(book)}
+              data-selected={selected ? 'true' : undefined}
+              aria-label={
+                selected
+                  ? `已选中《${book.title}》，下方书目已高亮`
+                  : `在下方选中《${book.title}》`
+              }
+              onClick={() => onSelectBook(book)}
             >
               <span className="rt-leaf-art" aria-hidden="true">
                 <svg viewBox="0 0 34 22" focusable="false">
@@ -155,7 +168,7 @@ export default function ReadingTreeArt({ leaves, onOpenBook }: Props) {
                 </svg>
               </span>
               <span className="rt-leaf-tip" role="tooltip">
-                重温《{book.title}》
+                {selected ? '已选中' : '在下方选中'}《{book.title}》
               </span>
             </button>
           )

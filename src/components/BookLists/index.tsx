@@ -35,6 +35,7 @@ import {
   type FolderStyle,
 } from '../../core/bookLists'
 import { Icon } from '../Icons'
+import InkIllustration from '../InkIllustration'
 import ArchiveFolderCard from './ArchiveFolderCard'
 import ArchiveFolderFocus from './ArchiveFolderFocus'
 import BookListCard from './BookListCard'
@@ -173,20 +174,10 @@ export default function BookLists({ books, onOpen }: Props) {
       </div>
 
       {lists.length === 0 ? (
-        <div className="bl-empty">
-          <div className="empty-icon">
-            <Icon name="folder" size={40} />
-          </div>
-          <h2>还没有书单</h2>
-          <p>把藏书按主题收进书单：点开文件夹，里面的书会一份份翻给你看。</p>
-          <button
-            type="button"
-            className="bl-btn primary"
-            onClick={() => setEditor({ mode: 'create' })}
-          >
-            <Icon name="plus" size={15} />
-            <span>新建书单</span>
-          </button>
+        <div className="bl-empty ink-empty-panel">
+          <InkIllustration name="lists" />
+          <h2 className="ink-empty-title">还没有书单</h2>
+          <p className="ink-empty-copy">把藏书按主题收进书单：点开文件夹，里面的书会一份份翻给你看。</p>
         </div>
       ) : (
         <div className={`booklists-grid${folderStyle === 'archive' ? ' archive' : ''}`}>

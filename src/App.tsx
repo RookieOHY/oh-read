@@ -20,6 +20,16 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BookMetaLite, BookRecord } from './core/Book'
 import { getBook, listBooks } from './core/Storage'
 import { formatError } from './core/errors'
+import { loadSidebarIconStyle, type SidebarIconStyle } from './core/sidebarIconStyle'
+import {
+  applyUiStyle,
+  loadPixelPalette,
+  loadUiStyle,
+  savePixelPalette,
+  saveUiStyle,
+  type PixelPalette,
+  type UiStyle,
+} from './core/uiStyle'
 import { importFiles, summarizeImport, type ImportResult } from './services/importService'
 import { removeBook, restoreBooks, type PendingDelete } from './services/deleteService'
 import { installAppMenu, type AppMenuHandle } from './services/appMenu'
@@ -33,6 +43,7 @@ import ReadingTree from './components/ReadingTree'
 import Notes from './components/Notes'
 import ReaderView from './components/Reader/ReaderView'
 import Toast, { toastDuration, type ToastState } from './components/Toast'
+import InkIllustration from './components/InkIllustration'
 import { Icon } from './components/Icons'
 
 const NAV_ITEMS: { id: string; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
@@ -48,6 +59,24 @@ const PLACEHOLDERS: Record<string, { title: string; hint: string }> = {
   settings: { title: '设置', hint: '外观、存储与快捷键设置' },
 }
 
+/** 侧边栏导航图标：手作徽章风格带 26px 陶面圆盘，经典线性保持原样 */
+function SidebarNavIcon({
+  name,
+  style,
+}: {
+  name: Parameters<typeof Icon>[0]['name']
+  style: SidebarIconStyle
+}) {
+  if (style === 'crafted') {
+    return (
+      <span className="nav-icon" aria-hidden="true">
+        <Icon name={name} variant="crafted" />
+      </span>
+    )
+  }
+  return <Icon name={name} />
+}
+
 export default function App() {
   const [active, setActive] = useState('library')
   /** 书架数据（listBooks 的轻量投影，不含文件 Blob） */
@@ -61,6 +90,13 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(
     () => localStorage.getItem('oread.sidebarOpen') === 'true',
   )
+  /** 侧边栏图标风格：经典线性 / 手作徽章（在设置页切换，侧边栏即时生效） */
+  const [sidebarIconStyle, setSidebarIconStyle] = useState<SidebarIconStyle>(() =>
+    loadSidebarIconStyle(),
+  )
+  /** 界面风格：像素（默认）/ 经典，以及像素风配色（松绿 / 紫墨） */
+  const [uiStyle, setUiStyle] = useState<UiStyle>(() => loadUiStyle())
+  const [pixelPalette, setPixelPalette] = useState<PixelPalette>(() => loadPixelPalette())
   /** 底部轻量提示（info=导入汇总 3 秒 / undo=删除撤销 8 秒） */
   const [toast, setToast] = useState<ToastState | null>(null)
   /**
@@ -84,6 +120,21 @@ export default function App() {
   const [groupTargets, setGroupTargets] = useState<BookMetaLite[] | null>(null)
   /** 隐藏的文件选择 input */
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  // 界面风格通过 html 的 data 属性驱动 pixel.css，切换即时生效
+  useEffect(() => {
+    applyUiStyle(uiStyle, pixelPalette)
+  }, [uiStyle, pixelPalette])
+
+  const changeUiStyle = useCallback((next: UiStyle) => {
+    setUiStyle(next)
+    saveUiStyle(next)
+  }, [])
+
+  const changePixelPalette = useCallback((next: PixelPalette) => {
+    setPixelPalette(next)
+    savePixelPalette(next)
+  }, [])
 
   // 原生窗口里隐藏 Web 版模拟交通灯，改用系统交通灯（外观跟随系统）
   useEffect(() => {
@@ -352,7 +403,7 @@ export default function App() {
         />
       ) : (
         <div className={`workspace ${sidebarOpen ? '' : 'no-sidebar'}`}>
-          <aside className="sidebar">
+          <aside className="sidebar" data-icon-style={sidebarIconStyle}>
             <div className="sidebar-brand">
               <img
                 className="sidebar-brand-icon"
@@ -371,7 +422,7 @@ export default function App() {
                   aria-current={active === item.id ? 'page' : undefined}
                   onClick={() => setActive(item.id)}
                 >
-                  <Icon name={item.icon} />
+                  <SidebarNavIcon name={item.icon} style={sidebarIconStyle} />
                   <span>{item.label}</span>
                 </button>
               ))}
@@ -382,7 +433,7 @@ export default function App() {
                 aria-current={active === 'settings' ? 'page' : undefined}
                 onClick={() => setActive('settings')}
               >
-                <Icon name="settings" />
+                <SidebarNavIcon name="settings" style={sidebarIconStyle} />
                 <span>设置</span>
               </button>
             </div>
@@ -399,14 +450,20 @@ export default function App() {
                   onNotify={text => setToast({ kind: 'info', text })}
                 />
               ) : (
-                <div className="empty-state">
-                  <div className="empty-icon">
-                    <Icon name="books" size={44} />
-                  </div>
-                  <h1>书架</h1>
-                  <p>
-                    把书籍拖到这里，或按 <kbd>⌘O</kbd> 导入
+                <div className="empty-state empty-state--ink ink-empty-panel">
+                  <InkIllustration name="library" />
+                  <h1 className="ink-empty-title">书架还是空的</h1>
+                  <p className="ink-empty-copy">
+                    把书籍拖到这里，或按 <kbd>⌘O</kbd> 导入第一本。
                   </p>
+                  <button
+                    type="button"
+                    className="empty-state-cta"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Icon name="plus" size={15} />
+                    <span>导入第一本书</span>
+                  </button>
                 </div>
               )
             ) : active === 'lists' ? (
@@ -430,6 +487,12 @@ export default function App() {
               <Settings
                 books={books}
                 tab={settingsTab}
+                sidebarIconStyle={sidebarIconStyle}
+                onSidebarIconStyleChange={setSidebarIconStyle}
+                uiStyle={uiStyle}
+                onUiStyleChange={changeUiStyle}
+                pixelPalette={pixelPalette}
+                onPixelPaletteChange={changePixelPalette}
                 onNotify={text => setToast({ kind: 'info', text })}
               />
             ) : (

@@ -5,7 +5,10 @@
  * 三个分组的体量都不大，一屏滚动比来回切标签更直观。
  *
  * - 外观：阅读排版默认值（按中 / 西文各存一组，与阅读页排版胶囊同源）
- *          + 明暗跟随系统说明 + 书架默认视图 + 书单文件夹样式（档案紫 / 磨砂玻璃）与透明度档位
+ *          + 界面风格（像素 / 经典 + 松绿 / 紫墨配色）+ 明暗跟随系统说明
+ *          + 书架默认视图 + 侧边栏图标（经典线性 / 手作徽章）
+ *          + 已读章印样式
+ *          + 书单文件夹样式（档案紫 / 磨砂玻璃）与透明度档位 + 手帐配色
  * - 快捷键：按「全局 / 阅读页」分组的只读一览
  * - 存储和备份：本机占用与书库计数、JSON 备份导出 / 导入、清除阅读统计
  *
@@ -20,6 +23,19 @@ import { formatBytes } from '../../core/format'
 import { formatError } from '../../core/errors'
 import { clearAllStats, loadDailyStats } from '../../core/readingStats'
 import { loadLibraryView, saveLibraryView, type LibraryView } from '../../core/libraryView'
+import {
+  loadStampStyle,
+  saveStampStyle,
+  STAMP_STYLE_OPTIONS,
+  type StampStyleId,
+} from '../../core/stampStyle'
+import {
+  loadSidebarIconStyle,
+  saveSidebarIconStyle,
+  SIDEBAR_ICON_STYLE_OPTIONS,
+  type SidebarIconStyle,
+} from '../../core/sidebarIconStyle'
+import { postageStampFor } from '../../core/postageStamp'
 import {
   defaultTypography,
   FONT_OPTIONS,
@@ -56,8 +72,15 @@ import {
   type NotebookPalette,
   type NotebookPaletteRole,
 } from '../../core/notebookPalette'
+import {
+  PIXEL_PALETTE_OPTIONS,
+  UI_STYLE_OPTIONS,
+  type PixelPalette,
+  type UiStyle,
+} from '../../core/uiStyle'
 import { parseBackup, summarizeBackup, type BackupFile, type BackupSummary } from '../../core/backup'
 import { createBackup, downloadBackup, restoreBackup } from '../../services/backupService'
+import PostageStamp from '../Library/PostageStamp'
 import { Icon, type IconName } from '../Icons'
 
 /** 供原生菜单 / ⌘, 定位用：shortcuts 会滚动到快捷键段 */
@@ -67,6 +90,9 @@ const LANG_OPTIONS: { value: TypographyLanguage; label: string }[] = [
   { value: 'zh', label: '中文' },
   { value: 'en', label: 'English' },
 ]
+
+/** 设置页样章里展示的示例读完日期（实际日期取进度记录里的 finishedAt） */
+const STAMP_PREVIEW_DATE = '2026.12.30'
 
 const VIEW_OPTIONS: { value: LibraryView; label: string }[] = [
   { value: 'grid', label: '封面网格' },
@@ -152,10 +178,24 @@ function Field({ label, extra, children }: { label: string; extra?: ReactNode; c
 export default function Settings({
   books,
   tab,
+  sidebarIconStyle,
+  onSidebarIconStyleChange,
+  uiStyle,
+  onUiStyleChange,
+  pixelPalette,
+  onPixelPaletteChange,
   onNotify,
 }: {
   books: BookMetaLite[]
   tab: SettingsTab
+  /** 侧边栏图标风格由 App 持有，切换后侧边栏即时更新 */
+  sidebarIconStyle: SidebarIconStyle
+  onSidebarIconStyleChange: (next: SidebarIconStyle) => void
+  /** 界面风格（像素 / 经典）与像素配色由 App 持有并同步到 <html> */
+  uiStyle: UiStyle
+  onUiStyleChange: (next: UiStyle) => void
+  pixelPalette: PixelPalette
+  onPixelPaletteChange: (next: PixelPalette) => void
   onNotify: (text: string) => void
 }) {
   /** 中 / 西文各存一组排版默认值（与阅读页排版胶囊同源） */
@@ -167,6 +207,8 @@ export default function Settings({
 
   const [pageLayout, setPageLayout] = useState<PageLayout>(() => loadPageLayout())
   const [libraryView, setLibraryView] = useState<LibraryView>(() => loadLibraryView())
+  /** 卡片视图已读章印的样式（全局记忆，即时生效） */
+  const [stampStyle, setStampStyle] = useState<StampStyleId>(() => loadStampStyle())
   /** 书单文件夹外观：档案紫（默认）/ 磨砂玻璃，以及玻璃样式用的全局透明度档位 */
   const [folderStyle, setFolderStyle] = useState<FolderStyle>(() => loadFolderStyle())
   const [folderTransparency, setFolderTransparency] = useState<number>(() =>
@@ -272,6 +314,18 @@ export default function Settings({
     saveLibraryView(next)
   }
 
+  const changeStampStyle = (next: StampStyleId) => {
+    if (next === stampStyle) return
+    setStampStyle(next)
+    saveStampStyle(next)
+  }
+
+  const changeSidebarIconStyle = (next: SidebarIconStyle) => {
+    if (next === sidebarIconStyle) return
+    saveSidebarIconStyle(next)
+    onSidebarIconStyleChange(next)
+  }
+
   const changeFolderStyle = (next: FolderStyle) => {
     setFolderStyle(next)
     saveFolderStyle(next)
@@ -326,6 +380,8 @@ export default function Settings({
         setTypographyByLang({ zh: loadTypography('zh'), en: loadTypography('en') })
         setPageLayout(loadPageLayout())
         setLibraryView(loadLibraryView())
+        setStampStyle(loadStampStyle())
+        onSidebarIconStyleChange(loadSidebarIconStyle())
         await refreshData()
         onNotify(`已导入：${result.preferences} 项偏好 · ${result.annotations} 条标注`)
       }
@@ -467,6 +523,51 @@ export default function Settings({
           <div className="settings-side">
             <div className="settings-card">
               <div className="settings-card-head">
+                <h3>界面风格</h3>
+              </div>
+              <Segmented
+                label="界面风格"
+                value={uiStyle}
+                options={UI_STYLE_OPTIONS.map(option => ({
+                  value: option.id,
+                  label: option.label,
+                }))}
+                onChange={onUiStyleChange}
+              />
+              {uiStyle === 'pixel' ? (
+                <div className="settings-ui-palette">
+                  <Field label="像素配色">
+                    <div className="settings-chips" role="group" aria-label="像素配色">
+                      {PIXEL_PALETTE_OPTIONS.map(option => (
+                        <button
+                          key={option.id}
+                          type="button"
+                          className={`settings-chip ${
+                            pixelPalette === option.id ? 'active' : ''
+                          }`}
+                          aria-pressed={pixelPalette === option.id}
+                          title={option.hint}
+                          onClick={() => onPixelPaletteChange(option.id)}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </Field>
+                  <p className="settings-folder-note">
+                    {PIXEL_PALETTE_OPTIONS.find(option => option.id === pixelPalette)?.hint}
+                    ：奶油点阵纸面、2px 描边与硬投影；夜间随系统切到深色。
+                  </p>
+                </div>
+              ) : (
+                <p className="settings-folder-note">
+                  经典风格保留原有系统字体与卡片样式；切换即时生效，阅读页正文排版仍按上方默认值。
+                </p>
+              )}
+            </div>
+
+            <div className="settings-card">
+              <div className="settings-card-head">
                 <h3>明暗外观</h3>
               </div>
               <div className="settings-mode">
@@ -487,6 +588,107 @@ export default function Settings({
                 options={VIEW_OPTIONS}
                 onChange={changeLibraryView}
               />
+            </div>
+
+            <div className="settings-card">
+              <div className="settings-card-head">
+                <h3>侧边栏图标</h3>
+              </div>
+              <div className="settings-icon-grid" role="group" aria-label="侧边栏图标样式">
+                {SIDEBAR_ICON_STYLE_OPTIONS.map(option => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    className={`settings-icon-option ${
+                      sidebarIconStyle === option.id ? 'active' : ''
+                    }`}
+                    aria-pressed={sidebarIconStyle === option.id}
+                    aria-label={`侧边栏图标：${option.label}`}
+                    title={option.label}
+                    onClick={() => changeSidebarIconStyle(option.id)}
+                  >
+                    <span className="settings-icon-tile" aria-hidden="true">
+                      <span className="settings-icon-glyphs">
+                        {option.id === 'crafted' ? (
+                          <>
+                            <span className="nav-icon">
+                              <Icon name="books" variant="crafted" />
+                            </span>
+                            <span className="nav-icon">
+                              <Icon name="lists" variant="crafted" />
+                            </span>
+                            <span className="nav-icon">
+                              <Icon name="tree" variant="crafted" />
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <Icon name="books" />
+                            <Icon name="lists" />
+                            <Icon name="tree" />
+                          </>
+                        )}
+                      </span>
+                    </span>
+                    <span className="settings-icon-label">{option.label}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="settings-folder-note settings-stamp-note">
+                经典线性保留原细线图标；手作徽章用粗圆线与纸白填充，产品紫点睛，并配一枚圆盘底。
+              </p>
+            </div>
+
+            <div className="settings-card">
+              <div className="settings-card-head">
+                <h3>已读章印</h3>
+              </div>
+              <div className="settings-stamp-grid" role="group" aria-label="已读章印样式">
+                {STAMP_STYLE_OPTIONS.map(option => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    className={`settings-stamp-option ${stampStyle === option.id ? 'active' : ''}`}
+                    aria-pressed={stampStyle === option.id}
+                    aria-label={`章印样式：${option.label}`}
+                    title={option.label}
+                    onClick={() => changeStampStyle(option.id)}
+                  >
+                    <span className="settings-stamp-tile" aria-hidden="true">
+                      <span className="feature-card-philately" data-style={option.id}>
+                        <span className="feature-card-philately-pair">
+                          <PostageStamp
+                            spec={postageStampFor(`settings-${option.id}`)}
+                            className="feature-card-postage"
+                          />
+                          <span className="feature-card-stamp-group" data-style={option.id}>
+                            <span className="feature-card-stamp" data-style={option.id}>
+                              <span aria-hidden="true">读毕</span>
+                            </span>
+                          </span>
+                          <span className="feature-card-cancel" aria-hidden="true">
+                            <svg viewBox="0 0 24 20" fill="none">
+                              <path
+                                d="M0 4.4Q3 2.2 6 4.4T12 4.4T18 4.4T24 4.4M0 8.6Q3 6.4 6 8.6T12 8.6T18 8.6T24 8.6M0 12.8Q3 10.6 6 12.8T12 12.8T18 12.8T24 12.8M0 17Q3 14.8 6 17T12 17T18 17T24 17"
+                                stroke="currentColor"
+                                strokeWidth="1.05"
+                                strokeLinecap="round"
+                              />
+                            </svg>
+                          </span>
+                        </span>
+                        <span className="feature-card-stamp-date" aria-hidden="true">
+                          {STAMP_PREVIEW_DATE}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="settings-stamp-label">{option.label}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="settings-folder-note settings-stamp-note">
+                每本读完的书都会按自己的印记配一枚纪念邮票；章印选在这里，下方是读完日期。
+              </p>
             </div>
 
             <div className="settings-card">

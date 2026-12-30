@@ -19,11 +19,13 @@ import {
   FLUSH_MS,
   ReadingClock,
   TICK_MS,
+  loadBookStats,
   recordReading,
   splitSpanByDay,
   splitSpanByHour,
   type ReadingSpan,
 } from '../../core/readingStats'
+import { upsertReadingSession } from '../../core/readingSessions'
 
 export interface ReadingClockHandle {
   /** 稳定的活动上报回调（供打开书籍 effect 依赖） */
@@ -32,7 +34,12 @@ export interface ReadingClockHandle {
   startedAtRef: MutableRefObject<number>
 }
 
-export function useReadingClock(hash: string, enabled: boolean): ReadingClockHandle {
+export function useReadingClock(
+  hash: string,
+  enabled: boolean,
+  /** 当前全书进度（0–1）的实时引用，用于会话时间线的进度区间快照 */
+  overallRef?: MutableRefObject<number | null>,
+): ReadingClockHandle {
   const noteRef = useRef<() => void>(() => {})
   const noteActivity = useCallback(() => noteRef.current(), [])
   const startedAtRef = useRef(0)
@@ -48,6 +55,8 @@ export function useReadingClock(hash: string, enabled: boolean): ReadingClockHan
     /** 本次打开阅读器的时间，作为会话标识；离开页面后日票显示为「本次」 */
     const sessionStartedAt = Date.now()
     startedAtRef.current = sessionStartedAt
+    /** 会话开始时的进度快照（打开完成时 relocate 已给出） */
+    const initialOverall = overallRef?.current ?? null
     /** 尚未落盘的累计时长（毫秒）与按天拆分 */
     let pendingMs = 0
     /** 本次会话累计时长（毫秒，随 flush 增长而不会清零） */
@@ -55,6 +64,11 @@ export function useReadingClock(hash: string, enabled: boolean): ReadingClockHan
     let pendingDays: Record<string, number> = {}
     /** 尚未落盘的按小时累计（日期 → 24 个小时桶的毫秒数） */
     let pendingHours: Record<string, number[]> = {}
+    /** 本次会话第一次 / 最后一次真正计入阅读的时间（时间线真实起止） */
+    let firstActiveAt: number | null = null
+    let lastActiveAt: number | null = null
+    /** 上一次落盘的会话签名：内容没变时不重复写 localStorage */
+    let lastPersisted = ''
 
     /** 窗口当前是否可见且获得焦点（iframe 内的焦点也算在本 document 上） */
     const engaged = () =>
@@ -66,6 +80,8 @@ export function useReadingClock(hash: string, enabled: boolean): ReadingClockHan
       if (!(ms > 0)) return
       pendingMs += ms
       sessionMs += ms
+      if (firstActiveAt === null || span.startMs < firstActiveAt) firstActiveAt = span.startMs
+      if (lastActiveAt === null || span.endMs > lastActiveAt) lastActiveAt = span.endMs
       for (const part of splitSpanByDay(span.startMs, span.endMs)) {
         pendingDays[part.day] = (pendingDays[part.day] ?? 0) + part.ms
       }
@@ -75,18 +91,57 @@ export function useReadingClock(hash: string, enabled: boolean): ReadingClockHan
       }
     }
 
-    const flush = () => {
-      if (!(pendingMs > 0)) return
-      const ms = pendingMs
-      const byDay = pendingDays
-      const byHour = pendingHours
-      pendingMs = 0
-      pendingDays = {}
-      pendingHours = {}
-      recordReading(hash, ms, byDay, byHour, Date.now(), {
-        startedAt: sessionStartedAt,
-        elapsedMs: sessionMs,
+    /**
+     * 把本次会话快照写入会话日志（时间线用）：
+     * 起止时间是首末活跃段，pages 取书籍统计里本次会话的翻页数，
+     * 进度区间用打开时 / 当前的 overall 快照。
+     */
+    const persistSession = () => {
+      if (!(sessionMs > 0) || firstActiveAt === null || lastActiveAt === null) return
+      const bookStats = loadBookStats(hash)
+      const pages =
+        bookStats?.session && bookStats.session.startedAt === sessionStartedAt
+          ? bookStats.session.pages
+          : 0
+      const currentOverall = overallRef?.current ?? null
+      const startOverall = initialOverall ?? currentOverall
+      const endOverall = currentOverall
+      const signature = [
+        firstActiveAt,
+        lastActiveAt,
+        sessionMs,
+        pages,
+        startOverall ?? '',
+        endOverall ?? '',
+      ].join('|')
+      if (signature === lastPersisted) return
+      lastPersisted = signature
+      upsertReadingSession({
+        id: sessionStartedAt,
+        hash,
+        startedAt: firstActiveAt,
+        endedAt: lastActiveAt,
+        seconds: Math.max(1, Math.round(sessionMs / 1000)),
+        pages,
+        ...(startOverall !== null ? { startOverall } : {}),
+        ...(endOverall !== null ? { endOverall } : {}),
       })
+    }
+
+    const flush = () => {
+      if (pendingMs > 0) {
+        const ms = pendingMs
+        const byDay = pendingDays
+        const byHour = pendingHours
+        pendingMs = 0
+        pendingDays = {}
+        pendingHours = {}
+        recordReading(hash, ms, byDay, byHour, Date.now(), {
+          startedAt: sessionStartedAt,
+          elapsedMs: sessionMs,
+        })
+      }
+      persistSession()
     }
 
     /** 暂停计时并把最后一段与内存里的累计立即落盘 */
@@ -174,7 +229,7 @@ export function useReadingClock(hash: string, enabled: boolean): ReadingClockHan
       addSpan(clock.pause(Date.now()))
       flush()
     }
-  }, [hash, enabled])
+  }, [hash, enabled, overallRef])
 
   return useMemo(() => ({ noteActivity, startedAtRef }), [noteActivity])
 }
