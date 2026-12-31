@@ -30,6 +30,7 @@ const STYLE_LABELS: Record<Annotation['style'], string> = {
   squiggly: '波浪线',
   underline: '直线',
   dashed: '虚线',
+  note: '注',
 }
 
 export type AnnotationsPhase = 'idle' | 'loading' | 'ready' | 'error'

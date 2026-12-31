@@ -1256,26 +1256,30 @@ html[data-ui-style='pixel'] .settings-mode-badge {
 }
 
 html[data-ui-style='pixel'] .settings-stamp-option,
-html[data-ui-style='pixel'] .settings-icon-option {
+html[data-ui-style='pixel'] .settings-icon-option,
+html[data-ui-style='pixel'] .settings-note-marker-option {
   border-radius: 2px;
   border: 2px solid transparent;
   color: var(--px-ink-soft);
 }
 
 html[data-ui-style='pixel'] .settings-stamp-option.active,
-html[data-ui-style='pixel'] .settings-icon-option.active {
+html[data-ui-style='pixel'] .settings-icon-option.active,
+html[data-ui-style='pixel'] .settings-note-marker-option.active {
   border-color: var(--px-accent);
   background: var(--px-accent-soft);
   color: var(--px-ink);
 }
 
 html[data-ui-style='pixel'] .settings-stamp-tile,
-html[data-ui-style='pixel'] .settings-icon-tile {
+html[data-ui-style='pixel'] .settings-icon-tile,
+html[data-ui-style='pixel'] .settings-note-marker-tile {
   border-radius: 2px;
   border: 2px solid var(--px-rule);
   background: var(--px-paper) !important;
   box-shadow: 2px 2px 0 var(--px-shadow);
 }
+
 
 html[data-ui-style='pixel'] .settings-notebook-colors {
   border-radius: 2px;
@@ -2572,6 +2576,21 @@ html[data-ui-style='pixel'] .search-hit.active {
 html[data-ui-style='pixel'] .search-hit mark {
   background: var(--px-accent);
   color: var(--px-accent-ink);
+}
+
+html[data-ui-style='pixel'] .reader-history-back {
+  border-radius: 2px;
+  border: 2px solid var(--px-line);
+  background: var(--px-menu-solid);
+  box-shadow: 3px 3px 0 var(--px-shadow);
+  color: var(--px-ink);
+  font-family: var(--font-display);
+}
+
+html[data-ui-style='pixel'] .reader-history-back:hover {
+  background: var(--px-accent);
+  color: var(--px-accent-ink);
+  transform: none;
 }
 
 html[data-ui-style='pixel'] .search-nav {

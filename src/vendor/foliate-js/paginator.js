@@ -953,7 +953,12 @@ export class Paginator extends HTMLElement {
         const { pages } = this
         if (!pages) return
         const textPages = pages - 2
-        const newPage = Math.round(anchor * (textPages - 1))
+        if (textPages <= 0) return
+        // oread: #afterScroll 报的 fraction 是 (page - 1) / textPages，
+        // 这里要按同一个分母还原页码（并夹在 1..textPages），
+        // 否则后半章用 Math.round(anchor * (textPages - 1)) 恢复会往前漂一页。
+        const newPage = Math.min(textPages - 1,
+            Math.max(0, Math.round(anchor * textPages)))
         await this.#scrollToPage(newPage + 1, reason)
     }
     #getVisibleRange() {

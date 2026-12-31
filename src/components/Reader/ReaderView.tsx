@@ -44,6 +44,7 @@ import { NoteEditor, SelectionToolbar } from './SelectionToolbar'
 import TypographyDock, { type TypeSection } from './TypographyDock'
 import { useReadingClock } from './useReadingClock'
 import { Icon } from '../Icons'
+import Resident from '../Resident'
 
 /**
  * 当前排版参数的签名：用来避免「打开书时同步应用一次、state 更新后又应用一次」
@@ -218,6 +219,8 @@ export default function ReaderView({
   const [error, setError] = useState<string | null>(null)
   /** 工具栏显示的进度（全书百分比） */
   const [percent, setPercent] = useState(0)
+  /** foliate 浏览历史上是否有可返回的上一处（点书内链接 / 目录 / 搜索跳转后为真） */
+  const [canGoBack, setCanGoBack] = useState(false)
   /** 进度写入节流：阅读时 relocate 每页都触发，3 秒最多写一次 */
   const lastSaveRef = useRef(0)
   /** 最近一次 relocate 的进度快照（返回书架时补写用，避免节流丢进度） */
@@ -330,14 +333,71 @@ export default function ReaderView({
   useEffect(() => {
     let cancelled = false
     let view: any = null
+    /** 浏览历史变化时同步「返回原文」入口的显隐（在 view 创建后绑定） */
+    let syncHistoryState: (() => void) | null = null
     /** 上一次 relocate 的全书比例：只把「真的向前移动」算作一次翻页 */
     let lastCountedOverall: number | null = null
+
+    /**
+     * 阅读页右下角的书虫彩蛋：只按指针位置探一下头。
+     * 不碰阅读交互；指针离开或阅读器卸载就立刻收回。
+     */
+    let bugTimer: number | null = null
+    let bugNear = false
+    const bugPeek = (near: boolean) => {
+      if (near === bugNear) return
+      bugNear = near
+      if (bugTimer != null) {
+        window.clearTimeout(bugTimer)
+        bugTimer = null
+      }
+      const bug = stageEl?.querySelector('.resident--bug')
+      if (!near) {
+        bug?.classList.remove('is-peeking')
+        return
+      }
+      bugTimer = window.setTimeout(() => {
+        bugTimer = null
+        bug?.classList.add('is-peeking')
+      }, 450)
+    }
+    const hideBug = () => bugPeek(false)
+    const nearBugCorner = (x: number, y: number, w: number, h: number) =>
+      x > w - 150 && y > h - 130
+    const onDocBugMove = (e: PointerEvent) => {
+      const win = (e.currentTarget as Document).defaultView
+      if (!win) return
+      bugPeek(nearBugCorner(e.clientX, e.clientY, win.innerWidth, win.innerHeight))
+    }
+    const onWindowBugMove = (e: PointerEvent) => {
+      const stage = stageEl
+      if (!stage) return
+      const r = stage.getBoundingClientRect()
+      bugPeek(
+        e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom
+          ? nearBugCorner(e.clientX - r.left, e.clientY - r.top, r.width, r.height)
+          : false,
+      )
+    }
     const ghostEl = ghostRef.current
+    const stageEl = stageRef.current
     // 翻页键处理：主文档与章节 iframe 文档共用同一个处理器
     //（定义在 effect 作用域，保证 cleanup 可以正确解绑）
     const onKey = (e: KeyboardEvent) => {
       // 目录抽屉打开时翻页键交给目录（TocView 会 stopPropagation，这里做双保险）
       if (e.defaultPrevented) return
+      // 返回上一处：书内链接（脚注 / 尾注）、目录或搜索跳转后，⌘[ / Alt+← 回到跳转前位置
+      if ((e.metaKey || e.ctrlKey) && (e.key === '[' || e.code === 'BracketLeft')) {
+        e.preventDefault()
+        if (view?.history?.canGoBack) view.history.back()
+        return
+      }
+      if (e.altKey && e.key === 'ArrowLeft') {
+        e.preventDefault()
+        if (view?.history?.canGoBack) view.history.back()
+        return
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key === 'ArrowLeft' || e.key === 'h') view?.goLeft()
       else if (e.key === 'ArrowRight' || e.key === 'l') view?.goRight()
     }
@@ -362,6 +422,12 @@ export default function ReaderView({
 
         view = document.createElement('foliate-view')
         viewRef.current = view
+        // 浏览历史变化（goTo / 书内链接 / 后退）时同步「返回原文」入口的显隐
+        syncHistoryState = () => {
+          if (!cancelled) setCanGoBack(Boolean(view?.history?.canGoBack))
+        }
+        view.history?.addEventListener?.('index-change', syncHistoryState)
+        syncHistoryState()
         // 标注要在 open 之前挂上监听：章节一加载就会发 create-overlay，
         // 晚一步就漏掉第一屏的标注
         attachAnnotations(view, book.hash)
@@ -371,7 +437,12 @@ export default function ReaderView({
           if (cancelled) return
           // 翻页 / 滚动停稳都算在阅读（TXT 滚动模式没有翻页键，靠 relocate 上报）
           noteReadingActivity()
-          const { index, fraction, tocItem, location: rawLocation } = e.detail
+          // view 的 relocate detail 给的是 section（当前章）与 sectionFraction（章内页首位置）；
+          // 不要拿 detail.fraction：它是含本页 pageFraction 的「页尾」全书比例，
+          // 保存后恢复会落到下一页（每次重开都往后翻一页）。
+          const { section, sectionFraction, tocItem, location: rawLocation } = e.detail
+          const index = section?.current ?? 0
+          const fraction = sectionFraction ?? 0
           // 当前章节 href → 目录高亮（foliate 的 progress 引擎随 relocate 给出）
           if (tocItem?.href) setCurrentHref(tocItem.href)
           // 章节名 → 标注记录（建标注时存下来）
@@ -380,7 +451,7 @@ export default function ReaderView({
           const sections: number[] = view.getSectionFractions?.() ?? []
           const start = sections[index] ?? 0
           const end = sections[index + 1] ?? 1
-          const overall = Math.min(1, start + (end - start) * (fraction ?? 0))
+          const overall = Math.min(1, start + (end - start) * fraction)
           readingOverallRef.current = overall
           setPercent(Math.round(overall * 100))
           const location =
@@ -464,6 +535,7 @@ export default function ReaderView({
         // 主文档绑定一次；每个章节文档加载完成时（load 事件）同样绑定——
         // 因为点击书页后键盘焦点会移进 iframe
         window.addEventListener('keydown', onKey)
+        window.addEventListener('pointermove', onWindowBugMove, { passive: true })
         view.addEventListener('load', (e: any) => {
           const doc = e.detail?.doc
           doc?.addEventListener?.('keydown', onKey)
@@ -474,6 +546,9 @@ export default function ReaderView({
           doc?.addEventListener?.('pointerdown', noteReadingActivity)
           doc?.addEventListener?.('keydown', noteReadingActivity)
           doc?.addEventListener?.('wheel', noteReadingActivity, { passive: true })
+          // 角落书虫彩蛋：iframe 里的 pointermove 不会冒泡到父窗口，单独绑一份
+          doc?.addEventListener?.('pointermove', onDocBugMove, { passive: true })
+          doc?.addEventListener?.('mouseleave', hideBug)
           // 深色外观 + 自定义排版：把样式注入本章文档（setStyles 会记住，换章自动复用）
           const scrolled = view.renderer?.getAttribute?.('flow') === 'scrolled'
           applyReaderTheme(view.renderer, typographyRef.current, {
@@ -549,6 +624,13 @@ export default function ReaderView({
       }
       ghostEl?.replaceChildren()
       window.removeEventListener('keydown', onKey)
+      window.removeEventListener('pointermove', onWindowBugMove)
+      if (bugTimer != null) {
+        window.clearTimeout(bugTimer)
+        bugTimer = null
+      }
+      stageEl?.querySelector('.resident--bug')?.classList.remove('is-peeking')
+      if (syncHistoryState) view?.history?.removeEventListener?.('index-change', syncHistoryState)
       // 标注先摘：之后章节再发事件也不会往已卸载的状态里写
       detachAnnotations()
       // 退出阅读（按钮 / Esc / 菜单「返回书架」任何路径）都补写最后一次进度：
@@ -711,6 +793,12 @@ export default function ReaderView({
   }, [])
   const goNextPage = useCallback(() => {
     void viewRef.current?.goRight()
+  }, [])
+
+  /** 返回跳转前的位置（脚注 / 尾注 / 目录 / 搜索） */
+  const handleHistoryBack = useCallback(() => {
+    const view = viewRef.current
+    if (view?.history?.canGoBack) view.history.back()
   }, [])
 
   /** 排版胶囊：点在外面收起当前弹出层（点在胶囊/弹出层里不关） */
@@ -904,7 +992,22 @@ export default function ReaderView({
       <div className="reader-stage" ref={stageRef}>
         <div className="reader-ghost" ref={ghostRef} aria-hidden="true" />
         <div className="reader-view" ref={containerRef} tabIndex={-1} />
+        <Resident name="bug" />
       </div>
+
+      {/* 书内链接 / 目录 / 搜索跳转后的返回入口：回到跳转前位置 */}
+      {ready && canGoBack && (
+        <button
+          type="button"
+          className="reader-history-back"
+          title="返回跳转前位置 (⌘[/Alt+←)"
+          aria-label="返回跳转前位置"
+          onClick={handleHistoryBack}
+        >
+          <Icon name="chevronLeft" size={16} />
+          <span>返回原处</span>
+        </button>
+      )}
 
       {/* 搜索结果导航：抽屉关掉之后，接着看下一条命中（⌘G / ⇧⌘G 同效） */}
       {search.query.trim() !== '' && (
@@ -926,7 +1029,7 @@ export default function ReaderView({
           onMark={style => {
             void annotations.addMark(style).finally(() => annotations.focusOrigin())
           }}
-          onThought={() => void annotations.addMark('underline', true)}
+          onThought={() => void annotations.addMark('note', true)}
           onAi={() => {
             onNotify('AI 问书即将支持')
             annotations.dismiss()

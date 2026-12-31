@@ -2693,8 +2693,10 @@ html.tauri .traffic-lights {
   color: var(--text-primary);
 }
 
-/* ===== 黑白手绘空态插画 =====
- * 三张图都是透明底的单色墨线：亮色用深墨，暗色由 <picture> 切到暖纸色墨线。
+/* ===== 像素风空态插画 =====
+ * 三张图都是透明底像素画（112px 网格，224px 显示 = 2× 整数放大）：
+ * 亮 / 暗由 <picture> 按 prefers-color-scheme 切换，松绿 / 紫墨由
+ * html[data-ui-palette] 切换（默认松绿）。image-rendering: pixelated 保住像素边缘。
  * 不铺白底卡片、不反相。三个空态共用同一套面板：520px 宽、插画框 224px 高、
  * 同一标题/正文字号，并各自用 margin/padding 把插画顶边对齐到 content 顶部 132px。
  */
@@ -2726,12 +2728,23 @@ html.tauri .traffic-lights {
   height: 100%;
 }
 
+/* 两套配色同时留在 DOM 里，按 html[data-ui-palette] 只显示当前那套 */
+.ink-illustration .ink-art--plum { display: none; }
+html[data-ui-palette='plum'] .ink-illustration .ink-art--pine { display: none; }
+html[data-ui-palette='plum'] .ink-illustration .ink-art--plum { display: flex; }
+
 .ink-illustration img {
   display: block;
   width: auto;
   height: 100%;
   max-width: 100%;
   object-fit: contain;
+}
+
+/* 像素风才用整数放大保住像素边缘；经典风格的手绘墨线保持平滑缩放 */
+.ink-illustration .ink-art--pine img,
+.ink-illustration .ink-art--plum img {
+  image-rendering: pixelated;
 }
 
 .empty-state--ink {
@@ -2789,6 +2802,40 @@ html.tauri .traffic-lights {
 @media (max-width: 520px) {
   .empty-state--ink { margin-top: 48px; padding-bottom: 24px; }
   .ink-illustration { height: 188px; }
+}
+
+/* ===== 界面小住客（彩蛋） ==================================================
+ * 一张原创墨线小画（透明底，亮 / 暗两套）：书虫在阅读页角落。
+ * 只在经典风显示；像素风有自己的像素画体系。
+ * 纯装饰：aria-hidden + pointer-events: none，不参与阅读、不挡按钮。
+ * ========================================================================== */
+.resident {
+  display: none;
+  margin: 0;
+  pointer-events: none;
+  user-select: none;
+}
+.resident img { display: block; width: 100%; height: auto; }
+html[data-ui-style='classic'] .resident { display: block; }
+
+/* 阅读页：右下角书虫，指针靠近页面右下角才探一下头 */
+html[data-ui-style='classic'] .resident--bug {
+  position: absolute;
+  right: 14px;
+  bottom: -4px;
+  width: 126px;
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity 200ms ease, transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 3;
+}
+html[data-ui-style='classic'] .resident--bug.is-peeking {
+  opacity: 0.95;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui-style='classic'] .resident--bug { transition: none; }
 }
 
 /* ===== 阅读视图 ===== */
@@ -3916,6 +3963,51 @@ html.tauri .traffic-lights {
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
+/* ---- 书内链接 / 目录 / 搜索跳转后的「返回原文」浮层 ----
+   悬在 iframe 书页上，和选区工具栏 / 排版胶囊一致用 --menu-solid 不透明近似色；
+   与操作条同规矩：图标在上、文字在下。 */
+.reader-history-back {
+  position: absolute;
+  left: calc(var(--space) * 2 + 12px);
+  bottom: calc(var(--space) * 2 + 12px);
+  z-index: 25;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 64px;
+  height: 50px;
+  padding: 0 10px;
+  border-radius: 14px;
+  background: var(--menu-solid);
+  border: 1px solid var(--separator);
+  color: var(--text-primary);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.22);
+  animation: reader-history-back-in 160ms cubic-bezier(0.32, 0.72, 0, 1);
+  transition: color 120ms ease, transform 120ms ease;
+}
+
+.reader-history-back:hover {
+  color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.reader-history-back:active { transform: translateY(0); }
+
+@keyframes reader-history-back-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-history-back { animation: none; transition: none; }
+}
+
 /* ---- 搜索结果导航胶囊（抽屉关掉后仍可用） ---- */
 .search-nav {
   position: absolute;
@@ -4412,7 +4504,8 @@ html.tauri .traffic-lights {
     0 3px 8px rgba(18, 12, 24, 0.16);
 }
 
-.settings-stamp-note { margin-top: 10px; }
+.settings-stamp-note,
+.settings-illustration-note { margin-top: 10px; }
 
 /* 侧边栏图标：两枚预览格展示经典线性 / 手作徽章（复用真实图标与 .nav-icon 圆盘） */
 .settings-icon-grid {
@@ -4476,6 +4569,106 @@ html.tauri .traffic-lights {
     0 0 0 3.5px var(--accent),
     0 3px 8px rgba(0, 0, 0, 0.1);
 }
+
+/* 写想法标记：四枚小样在一条假书上展示「注」字的不同外框 */
+.settings-note-marker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.settings-note-marker-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 3px;
+  border-radius: 10px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.2;
+  transition: color 120ms ease;
+}
+
+.settings-note-marker-option:hover { color: var(--text-primary); }
+.settings-note-marker-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.settings-note-marker-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 56px;
+  border-radius: 9px;
+  background: var(--bg-hover);
+  box-shadow: inset 0 0 0 1px var(--separator);
+  color: var(--text-secondary);
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+.settings-note-marker-line {
+  width: 54px;
+  height: 5px;
+  border-radius: 3px;
+  background: currentColor;
+  opacity: 0.35;
+}
+
+.settings-note-marker-glyph {
+  position: absolute;
+  top: 13px;
+  left: calc(50% + 22px);
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  font-family: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "STSong", serif;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.settings-note-marker-tile[data-style='box'] .settings-note-marker-glyph {
+  width: 17px;
+  height: 17px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+}
+
+.settings-note-marker-tile[data-style='round'] .settings-note-marker-glyph {
+  width: 17px;
+  height: 17px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.settings-note-marker-tile[data-style='ink'] .settings-note-marker-glyph {
+  width: 17px;
+  height: 17px;
+  border-radius: 3px;
+  background: var(--accent);
+  color: var(--bg-window);
+}
+
+.settings-note-marker-option:hover .settings-note-marker-tile {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 0 0 1px var(--separator),
+    0 3px 8px rgba(0, 0, 0, 0.1);
+}
+
+.settings-note-marker-option.active {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.settings-note-marker-option.active .settings-note-marker-tile {
+  box-shadow:
+    0 0 0 2px var(--bg-elevated),
+    0 0 0 3.5px var(--accent),
+    0 3px 8px rgba(0, 0, 0, 0.1);
+}
+
+.settings-note-marker-note { margin-top: 10px; }
 
 /* 手帐配色：三行（书壳 / 页码 / 日期）× 一组圆形色块 */
 .settings-notebook-colors {

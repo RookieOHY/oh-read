@@ -30,8 +30,15 @@ export type AnnotationKind = 'highlight' | 'bookmark'
  *   squiggly —— 波浪下划线（Overlayer.squiggly）
  *   underline —— 直线下划线（Overlayer.underline）
  *   dashed   —— 虚线下划线（Overlayer.dashed）
+ *   note     —— 「写想法」的虚线 + 「注」字标记（见 Reader/noteMarker.ts）
  */
-export type AnnotationStyle = 'marker' | 'highlighter' | 'squiggly' | 'underline' | 'dashed'
+export type AnnotationStyle =
+  | 'marker'
+  | 'highlighter'
+  | 'squiggly'
+  | 'underline'
+  | 'dashed'
+  | 'note'
 
 /** 高亮色板 id（Apple 备注那几支笔的颜色） */
 export type HighlightColorId = 'yellow' | 'green' | 'blue' | 'pink' | 'purple' | 'red'
@@ -82,7 +89,7 @@ export function getHighlightColor(id: string | null | undefined): HighlightColor
   return HIGHLIGHT_COLORS.find(c => c.id === id) ?? HIGHLIGHT_COLORS[0]
 }
 
-/** 各画笔的默认颜色：两种高亮用黄，线条类用品牌紫 */
+/** 各画笔的默认颜色：两种高亮用黄，线条类与「注」字标记用品牌紫 */
 export function defaultColorForStyle(style: AnnotationStyle): HighlightColorId {
   return style === 'marker' || style === 'highlighter' ? 'yellow' : 'purple'
 }

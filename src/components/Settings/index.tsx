@@ -8,6 +8,8 @@
  *          + 界面风格（像素 / 经典 + 松绿 / 紫墨配色）+ 明暗跟随系统说明
  *          + 书架默认视图 + 侧边栏图标（经典线性 / 手作徽章）
  *          + 已读章印样式
+ *          + 写想法标记（小字 / 方框 / 圆章 / 墨印）
+ *          + 空态插画（仅像素风：静态 / 动态）
  *          + 书单文件夹样式（档案紫 / 磨砂玻璃）与透明度档位 + 手帐配色
  * - 快捷键：按「全局 / 阅读页」分组的只读一览
  * - 存储和备份：本机占用与书库计数、JSON 备份导出 / 导入、清除阅读统计
@@ -35,6 +37,18 @@ import {
   SIDEBAR_ICON_STYLE_OPTIONS,
   type SidebarIconStyle,
 } from '../../core/sidebarIconStyle'
+import {
+  loadNoteMarkerStyle,
+  saveNoteMarkerStyle,
+  NOTE_MARKER_STYLE_OPTIONS,
+  type NoteMarkerStyle,
+} from '../../core/noteMarkerStyle'
+import {
+  ILLUSTRATION_MOTION_OPTIONS,
+  loadIllustrationMotion,
+  saveIllustrationMotion,
+  type IllustrationMotion,
+} from '../../core/illustrationMotion'
 import { postageStampFor } from '../../core/postageStamp'
 import {
   defaultTypography,
@@ -209,6 +223,14 @@ export default function Settings({
   const [libraryView, setLibraryView] = useState<LibraryView>(() => loadLibraryView())
   /** 卡片视图已读章印的样式（全局记忆，即时生效） */
   const [stampStyle, setStampStyle] = useState<StampStyleId>(() => loadStampStyle())
+  /** 写想法时的「注」字标记样式（全局记忆，下次绘制标注时生效） */
+  const [noteMarkerStyle, setNoteMarkerStyle] = useState<NoteMarkerStyle>(() =>
+    loadNoteMarkerStyle(),
+  )
+  /** 空态插画是否播放小动效（全局记忆，下次进入空态时生效） */
+  const [illustrationMotion, setIllustrationMotion] = useState<IllustrationMotion>(() =>
+    loadIllustrationMotion(),
+  )
   /** 书单文件夹外观：档案紫（默认）/ 磨砂玻璃，以及玻璃样式用的全局透明度档位 */
   const [folderStyle, setFolderStyle] = useState<FolderStyle>(() => loadFolderStyle())
   const [folderTransparency, setFolderTransparency] = useState<number>(() =>
@@ -320,6 +342,18 @@ export default function Settings({
     saveStampStyle(next)
   }
 
+  const changeNoteMarkerStyle = (next: NoteMarkerStyle) => {
+    if (next === noteMarkerStyle) return
+    setNoteMarkerStyle(next)
+    saveNoteMarkerStyle(next)
+  }
+
+  const changeIllustrationMotion = (next: IllustrationMotion) => {
+    if (next === illustrationMotion) return
+    setIllustrationMotion(next)
+    saveIllustrationMotion(next)
+  }
+
   const changeSidebarIconStyle = (next: SidebarIconStyle) => {
     if (next === sidebarIconStyle) return
     saveSidebarIconStyle(next)
@@ -381,6 +415,8 @@ export default function Settings({
         setPageLayout(loadPageLayout())
         setLibraryView(loadLibraryView())
         setStampStyle(loadStampStyle())
+        setNoteMarkerStyle(loadNoteMarkerStyle())
+        setIllustrationMotion(loadIllustrationMotion())
         onSidebarIconStyleChange(loadSidebarIconStyle())
         await refreshData()
         onNotify(`已导入：${result.preferences} 项偏好 · ${result.annotations} 条标注`)
@@ -566,6 +602,27 @@ export default function Settings({
               )}
             </div>
 
+            {uiStyle === 'pixel' && (
+              <div className="settings-card">
+                <div className="settings-card-head">
+                  <h3>空态插画</h3>
+                </div>
+                <Segmented
+                  label="空态插画动效"
+                  value={illustrationMotion}
+                  options={ILLUSTRATION_MOTION_OPTIONS.map(option => ({
+                    value: option.value,
+                    label: option.label,
+                  }))}
+                  onChange={changeIllustrationMotion}
+                />
+                <p className="settings-folder-note settings-illustration-note">
+                  像素风空态可切静态 / 动态；动态版给书架 / 书单 / 读树加上热气、双脚交替、
+                  书页光点和嫩芽星芒，系统开启「减少动态效果」时自动停用。经典风格沿用原手绘墨线插画。
+                </p>
+              </div>
+            )}
+
             <div className="settings-card">
               <div className="settings-card-head">
                 <h3>明暗外观</h3>
@@ -688,6 +745,41 @@ export default function Settings({
               </div>
               <p className="settings-folder-note settings-stamp-note">
                 每本读完的书都会按自己的印记配一枚纪念邮票；章印选在这里，下方是读完日期。
+              </p>
+            </div>
+
+            <div className="settings-card">
+              <div className="settings-card-head">
+                <h3>写想法标记</h3>
+              </div>
+              <div className="settings-note-marker-grid" role="group" aria-label="写想法标记样式">
+                {NOTE_MARKER_STYLE_OPTIONS.map(option => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    className={`settings-note-marker-option ${
+                      noteMarkerStyle === option.id ? 'active' : ''
+                    }`}
+                    aria-pressed={noteMarkerStyle === option.id}
+                    aria-label={`写想法标记：${option.label}`}
+                    title={option.hint}
+                    onClick={() => changeNoteMarkerStyle(option.id)}
+                  >
+                    <span
+                      className="settings-note-marker-tile"
+                      data-style={option.id}
+                      aria-hidden="true"
+                    >
+                      <span className="settings-note-marker-line" />
+                      <span className="settings-note-marker-glyph">注</span>
+                    </span>
+                    <span className="settings-note-marker-label">{option.label}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="settings-folder-note settings-note-marker-note">
+                选中文字点「写想法」后，书页上显示的是「注」字标记；再点标记即可修改想法。
+                已有划线保持原样。
               </p>
             </div>
 

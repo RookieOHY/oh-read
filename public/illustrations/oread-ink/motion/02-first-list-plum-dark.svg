@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172" height="224" viewBox="0 0 86 112" class="art art-plum" role="img"><style>:root { --art-ink: #f6e8d6; --art-accent: #cf8bea; }
+.a-ink { fill: var(--art-ink); }
+.a-accent { fill: var(--art-accent); }
+.art { shape-rendering: crispEdges; overflow: visible; }
+
+@keyframes blink {
+  0%, 92%, 100% { opacity: 1; }
+  93%, 96% { opacity: 0; }
+}
+.eye-blink { animation: blink 4.8s steps(1, end) infinite; }
+
+@keyframes steam-rise {
+  0% { transform: translateY(2px); opacity: 0; }
+  14% { transform: translateY(2px); opacity: 0.9; }
+  30% { transform: translateY(1px); opacity: 0.9; }
+  48% { transform: translateY(0px); opacity: 0.78; }
+  64% { transform: translateY(-1px); opacity: 0.56; }
+  80% { transform: translateY(-2px); opacity: 0.34; }
+  90% { transform: translateY(-3px); opacity: 0.16; }
+  100% { transform: translateY(-4px); opacity: 0; }
+}
+.steam-wisp { animation: steam-rise 3.4s steps(1, end) infinite; }
+.steam-b { animation-delay: -1.7s; }
+
+@keyframes mug-breathe {
+  0%, 44%, 56%, 100% { transform: translateY(0px); }
+  45%, 55% { transform: translateY(-1px); }
+}
+.mug-breathe { animation: mug-breathe 4.8s steps(1, end) infinite; }
+
+@keyframes leg-step-0 { 0%, 24.99% { opacity: 1; } 25%, 100% { opacity: 0; } }
+@keyframes leg-step-1 { 0%, 24.99% { opacity: 0; } 25%, 49.99% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes leg-step-2 { 0%, 49.99% { opacity: 0; } 50%, 74.99% { opacity: 1; } 75%, 100% { opacity: 0; } }
+@keyframes leg-step-3 { 0%, 74.99% { opacity: 0; } 75%, 100% { opacity: 1; } }
+.leg-pose { opacity: 0; }
+.leg-pose.leg-step-0 { opacity: 1; animation: leg-step-0 3.2s steps(1, end) infinite; }
+.leg-pose.leg-step-1 { animation: leg-step-1 3.2s steps(1, end) infinite; }
+.leg-pose.leg-step-2 { animation: leg-step-2 3.2s steps(1, end) infinite; }
+.leg-pose.leg-step-3 { animation: leg-step-3 3.2s steps(1, end) infinite; }
+
+@keyframes book-settle {
+  0%, 86%, 100% { transform: translateY(0px); }
+  88%, 94% { transform: translateY(-1px); }
+}
+.book-stack { animation: book-settle 5.2s steps(1, end) infinite; }
+
+@keyframes drift-a {
+  0% { transform: translate(0, 0); opacity: 0; }
+  8% { transform: translate(0, 0); opacity: 0; }
+  12% { transform: translate(1px, -1px); opacity: 1; }
+  30% { transform: translate(3px, -3px); opacity: 1; }
+  48% { transform: translate(5px, -5px); opacity: 0.72; }
+  66% { transform: translate(7px, -7px); opacity: 0.44; }
+  82% { transform: translate(9px, -9px); opacity: 0.2; }
+  92%, 100% { transform: translate(10px, -10px); opacity: 0; }
+}
+@keyframes drift-b {
+  0%, 24% { transform: translate(0, 0); opacity: 0; }
+  28% { transform: translate(1px, -1px); opacity: 1; }
+  46% { transform: translate(2px, -3px); opacity: 0.9; }
+  64% { transform: translate(4px, -5px); opacity: 0.6; }
+  80% { transform: translate(5px, -7px); opacity: 0.32; }
+  92%, 100% { transform: translate(6px, -9px); opacity: 0; }
+}
+@keyframes drift-c {
+  0%, 52% { transform: translate(0, 0); opacity: 0; }
+  56% { transform: translate(1px, -1px); opacity: 1; }
+  72% { transform: translate(2px, -2px); opacity: 0.75; }
+  86% { transform: translate(3px, -4px); opacity: 0.35; }
+  96%, 100% { transform: translate(4px, -5px); opacity: 0; }
+}
+.spark { animation: 4.6s steps(1, end) infinite; }
+.drift-a { animation-name: drift-a; }
+.drift-b { animation-name: drift-b; animation-delay: -1.5s; }
+.drift-c { animation-name: drift-c; animation-delay: -2.8s; }
+
+@keyframes sprout-sway {
+  0%, 100% { transform: rotate(0deg); }
+  20% { transform: rotate(-5deg); }
+  45% { transform: rotate(0deg); }
+  70% { transform: rotate(5deg); }
+}
+.sprout-sway {
+  transform-box: view-box;
+  transform-origin: 39px 95px;
+  animation: sprout-sway 4.2s steps(1, end) infinite;
+}
+
+@keyframes sparkle-twinkle {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  30% { transform: scale(0.72); opacity: 0.85; }
+  46% { transform: scale(1.18); opacity: 1; }
+  62% { transform: scale(0.55); opacity: 0.65; }
+  78% { transform: scale(1); opacity: 1; }
+}
+.sparkle-twinkle {
+  transform-box: view-box;
+  transform-origin: 43px 76.5px;
+  animation: sparkle-twinkle 2.8s steps(1, end) infinite;
+}
+
+@keyframes extra-spark {
+  0%, 100% { opacity: 0; }
+  22%, 40% { opacity: 1; }
+  52%, 70% { opacity: 0; }
+  78%, 90% { opacity: 0.9; }
+}
+.extra-spark { animation: extra-spark 4.6s steps(1, end) infinite; }
+.extra-b { animation-delay: -2.1s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .art * { animation: none !important; }
+}</style><g class="layer-base"><path class="a-ink" d="M45 3h6v1h-6zM43 4h10v1h-10zM42 5h12v1h-12zM41 6h14v1h-14zM40 7h15v1h-15zM39 8h17v1h-17zM39 9h17v1h-17zM38 10h5v1h-5zM45 10h11v1h-11zM37 11h5v1h-5zM45 11h1v1h-1zM51 11h2v1h-2zM36 12h6v1h-6zM35 13h9v1h-9zM34 14h10v1h-10zM32 15h12v1h-12zM31 16h13v1h-13zM29 17h1v1h-1zM31 17h13v1h-13zM31 18h7v1h-7zM40 18h3v1h-3zM46 18h2v1h-2zM49 18h1v1h-1zM28 19h1v1h-1zM30 19h6v1h-6zM45 19h5v1h-5zM27 20h1v1h-1zM29 20h6v1h-6zM45 20h5v1h-5zM27 21h1v1h-1zM29 21h5v1h-5zM46 21h3v1h-3zM29 22h5v1h-5zM30 23h3v1h-3zM30 24h3v1h-3zM31 25h1v1h-1zM44 25h6v1h-6zM31 26h1v1h-1zM44 26h1v1h-1zM49 26h6v1h-6zM41 27h1v1h-1zM43 27h1v1h-1zM55 27h4v1h-4zM30 28h1v1h-1zM39 28h1v1h-1zM43 28h2v1h-2zM30 29h1v1h-1zM39 29h1v1h-1zM42 29h1v1h-1zM49 29h5v1h-5zM39 30h1v1h-1zM48 30h4v1h-4zM53 30h1v1h-1zM56 30h1v1h-1zM58 30h1v1h-1zM29 31h1v1h-1zM38 31h3v1h-3zM55 31h3v1h-3zM59 31h1v1h-1zM38 32h2v1h-2zM59 32h1v1h-1zM28 33h1v1h-1zM38 33h2v1h-2zM59 33h1v1h-1zM28 34h1v1h-1zM37 34h3v1h-3zM28 35h1v1h-1zM37 35h2v1h-2zM58 35h1v1h-1zM58 36h1v1h-1zM57 38h1v1h-1zM28 39h1v1h-1zM52 39h3v1h-3zM57 39h1v1h-1zM53 40h1v1h-1zM56 40h1v1h-1zM30 41h1v1h-1zM31 42h2v1h-2zM32 43h4v1h-4zM56 43h1v1h-1zM32 44h12v1h-12zM46 44h1v1h-1zM32 45h1v1h-1zM34 45h5v1h-5zM40 45h8v1h-8zM31 46h1v1h-1zM36 46h2v1h-2zM46 46h5v1h-5zM54 46h2v1h-2zM31 47h1v1h-1zM37 47h6v1h-6zM49 47h5v1h-5zM31 48h1v1h-1zM40 48h9v1h-9zM54 48h1v1h-1zM31 49h1v1h-1zM45 49h6v1h-6zM31 50h1v1h-1zM48 50h3v1h-3zM31 51h1v1h-1zM50 51h1v1h-1zM32 52h1v1h-1zM45 52h5v1h-5zM32 53h17v1h-17zM33 54h16v1h-16zM33 55h17v1h-17zM33 56h17v1h-17zM33 57h17v1h-17zM13 95h1v1h-1zM14 97h1v1h-1zM15 98h1v1h-1zM15 99h1v1h-1zM16 100h1v1h-1zM17 101h1v1h-1zM23 101h1v1h-1zM23 102h1v1h-1zM18 103h1v1h-1zM19 104h1v1h-1zM26 104h1v1h-1zM78 104h1v1h-1zM20 105h1v1h-1zM26 105h1v1h-1zM5 106h3v1h-3zM9 106h20v1h-20zM31 106h1v1h-1zM80 106h1v1h-1zM42 107h23v1h-23zM77 107h5v1h-5zM74 108h2v1h-2z"/><path class="a-accent" d="M64 105h5v1h-5zM64 106h1v1h-1zM70 106h3v1h-3z"/></g><g class="leg-left"><g class="leg-pose leg-step-0"><path class="a-ink" d="M33 58h2v1h-2zM33 59h3v1h-3zM33 60h3v1h-3zM33 61h3v1h-3zM33 62h4v1h-4zM32 63h5v1h-5zM32 64h6v1h-6zM32 65h6v1h-6zM32 66h7v1h-7zM32 67h7v1h-7zM31 68h9v1h-9zM31 69h9v1h-9zM31 70h9v1h-9zM30 71h11v1h-11zM30 72h11v1h-11zM30 73h12v1h-12zM29 74h1v1h-1zM31 74h10v1h-10zM28 75h12v1h-12zM27 76h13v1h-13zM26 77h13v1h-13zM25 78h14v1h-14zM25 79h13v1h-13zM24 80h14v1h-14zM23 81h14v1h-14zM22 82h14v1h-14zM21 83h14v1h-14zM21 84h14v1h-14zM20 85h14v1h-14zM19 86h14v1h-14zM18 87h15v1h-15zM18 88h14v1h-14zM19 89h12v1h-12zM19 90h11v1h-11zM18 91h12v1h-12zM17 92h12v1h-12zM18 93h10v1h-10zM18 94h10v1h-10zM19 95h5v1h-5zM26 95h1v1h-1zM21 96h2v1h-2zM22 97h1v1h-1z"/></g><g class="leg-pose leg-step-1"><path class="a-ink" d="M33 58h2v1h-2zM33 59h3v1h-3zM33 60h3v1h-3zM33 61h3v1h-3zM33 62h4v1h-4zM32 63h5v1h-5zM32 64h6v1h-6zM32 65h6v1h-6zM32 66h7v1h-7zM32 67h7v1h-7zM32 68h9v1h-9zM32 69h9v1h-9zM32 70h9v1h-9zM31 71h11v1h-11zM31 72h11v1h-11zM31 73h12v1h-12zM30 74h1v1h-1zM32 74h10v1h-10zM29 75h12v1h-12zM28 76h13v1h-13zM27 77h13v1h-13zM26 78h14v1h-14zM25 79h14v1h-14zM24 80h14v1h-14zM23 81h14v1h-14zM22 82h14v1h-14zM22 83h14v1h-14zM21 84h14v1h-14zM21 85h14v1h-14zM20 86h15v1h-15zM20 87h14v1h-14zM21 88h12v1h-12zM21 89h11v1h-11zM20 90h12v1h-12zM19 91h12v1h-12zM20 92h10v1h-10zM20 93h10v1h-10zM21 94h5v1h-5zM28 94h1v1h-1zM23 95h2v1h-2zM24 96h1v1h-1z"/></g><g class="leg-pose leg-step-2"><path class="a-ink" d="M33 58h2v1h-2zM33 59h3v1h-3zM33 60h3v1h-3zM33 61h3v1h-3zM33 62h4v1h-4zM32 63h5v1h-5zM32 64h6v1h-6zM32 65h6v1h-6zM32 66h7v1h-7zM32 67h7v1h-7zM31 68h9v1h-9zM31 69h9v1h-9zM31 70h9v1h-9zM30 71h11v1h-11zM30 72h11v1h-11zM30 73h12v1h-12zM29 74h1v1h-1zM31 74h10v1h-10zM28 75h12v1h-12zM27 76h13v1h-13zM26 77h13v1h-13zM25 78h14v1h-14zM25 79h13v1h-13zM24 80h14v1h-14zM23 81h14v1h-14zM22 82h14v1h-14zM21 83h14v1h-14zM21 84h14v1h-14zM20 85h14v1h-14zM19 86h14v1h-14zM18 87h15v1h-15zM18 88h14v1h-14zM19 89h12v1h-12zM19 90h11v1h-11zM18 91h12v1h-12zM17 92h12v1h-12zM18 93h10v1h-10zM18 94h10v1h-10zM19 95h5v1h-5zM26 95h1v1h-1zM21 96h2v1h-2zM22 97h1v1h-1z"/></g><g class="leg-pose leg-step-3"><path class="a-ink" d="M33 58h2v1h-2zM33 59h3v1h-3zM33 60h3v1h-3zM33 61h3v1h-3zM33 62h4v1h-4zM32 63h5v1h-5zM32 64h6v1h-6zM32 65h6v1h-6zM32 66h7v1h-7zM32 67h7v1h-7zM30 68h9v1h-9zM30 69h9v1h-9zM30 70h9v1h-9zM29 71h11v1h-11zM29 72h11v1h-11zM29 73h12v1h-12zM28 74h1v1h-1zM30 74h10v1h-10zM27 75h12v1h-12zM26 76h13v1h-13zM25 77h13v1h-13zM24 78h14v1h-14zM24 79h13v1h-13zM23 80h14v1h-14zM22 81h14v1h-14zM21 82h14v1h-14zM20 83h14v1h-14zM20 84h14v1h-14zM19 85h14v1h-14zM17 86h14v1h-14zM16 87h15v1h-15zM16 88h14v1h-14zM17 89h12v1h-12zM17 90h11v1h-11zM16 91h12v1h-12zM15 92h12v1h-12zM16 93h10v1h-10zM16 94h10v1h-10zM17 95h5v1h-5zM24 95h1v1h-1zM19 96h2v1h-2zM20 97h1v1h-1z"/></g></g><g class="leg-right"><g class="leg-pose leg-step-0"><path class="a-ink" d="M36 58h14v1h-14zM36 59h15v1h-15zM37 60h14v1h-14zM37 61h14v1h-14zM37 62h15v1h-15zM38 63h14v1h-14zM38 64h14v1h-14zM39 65h14v1h-14zM39 66h14v1h-14zM40 67h13v1h-13zM40 68h13v1h-13zM41 69h13v1h-13zM41 70h13v1h-13zM42 71h12v1h-12zM42 72h12v1h-12zM42 73h13v1h-13zM43 74h12v1h-12zM42 75h13v1h-13zM44 76h11v1h-11zM43 77h12v1h-12zM43 78h12v1h-12zM43 79h12v1h-12zM43 80h13v1h-13zM44 81h12v1h-12zM44 82h12v1h-12zM44 83h12v1h-12zM44 84h12v1h-12zM44 85h12v1h-12zM44 86h12v1h-12zM44 87h12v1h-12zM44 88h13v1h-13zM44 89h13v1h-13zM44 90h13v1h-13zM44 91h13v1h-13zM45 92h12v1h-12zM45 93h12v1h-12zM45 94h12v1h-12zM45 95h13v1h-13zM45 96h13v1h-13zM45 97h13v1h-13zM45 98h11v1h-11zM45 99h10v1h-10zM48 100h8v1h-8zM48 101h7v1h-7zM48 102h4v1h-4zM47 103h1v1h-1zM47 104h1v1h-1zM47 105h1v1h-1zM47 106h1v1h-1z"/></g><g class="leg-pose leg-step-1"><path class="a-ink" d="M36 58h14v1h-14zM36 59h15v1h-15zM37 60h14v1h-14zM37 61h14v1h-14zM37 62h15v1h-15zM38 63h14v1h-14zM38 64h14v1h-14zM39 65h14v1h-14zM39 66h14v1h-14zM40 67h13v1h-13zM40 68h13v1h-13zM41 69h13v1h-13zM40 70h13v1h-13zM41 71h12v1h-12zM41 72h12v1h-12zM41 73h13v1h-13zM42 74h12v1h-12zM41 75h13v1h-13zM43 76h11v1h-11zM42 77h12v1h-12zM42 78h12v1h-12zM42 79h12v1h-12zM42 80h13v1h-13zM43 81h12v1h-12zM43 82h12v1h-12zM43 83h12v1h-12zM43 84h12v1h-12zM43 85h12v1h-12zM43 86h12v1h-12zM43 87h12v1h-12zM43 88h13v1h-13zM43 89h13v1h-13zM43 90h13v1h-13zM43 91h13v1h-13zM44 92h12v1h-12zM44 93h12v1h-12zM43 94h12v1h-12zM43 95h13v1h-13zM43 96h13v1h-13zM43 97h13v1h-13zM43 98h11v1h-11zM43 99h10v1h-10zM46 100h8v1h-8zM46 101h7v1h-7zM46 102h4v1h-4zM45 103h1v1h-1zM45 104h1v1h-1zM45 105h1v1h-1zM45 106h1v1h-1z"/></g><g class="leg-pose leg-step-2"><path class="a-ink" d="M36 58h14v1h-14zM36 59h15v1h-15zM37 60h14v1h-14zM37 61h14v1h-14zM37 62h15v1h-15zM38 63h14v1h-14zM38 64h14v1h-14zM39 65h14v1h-14zM39 66h14v1h-14zM40 67h13v1h-13zM40 68h13v1h-13zM41 69h13v1h-13zM41 70h13v1h-13zM42 71h12v1h-12zM42 72h12v1h-12zM42 73h13v1h-13zM43 74h12v1h-12zM42 75h13v1h-13zM44 76h11v1h-11zM43 77h12v1h-12zM43 78h12v1h-12zM43 79h12v1h-12zM43 80h13v1h-13zM44 81h12v1h-12zM44 82h12v1h-12zM44 83h12v1h-12zM44 84h12v1h-12zM44 85h12v1h-12zM44 86h12v1h-12zM44 87h12v1h-12zM44 88h13v1h-13zM44 89h13v1h-13zM44 90h13v1h-13zM44 91h13v1h-13zM45 92h12v1h-12zM45 93h12v1h-12zM45 94h12v1h-12zM45 95h13v1h-13zM45 96h13v1h-13zM45 97h13v1h-13zM45 98h11v1h-11zM45 99h10v1h-10zM48 100h8v1h-8zM48 101h7v1h-7zM48 102h4v1h-4zM47 103h1v1h-1zM47 104h1v1h-1zM47 105h1v1h-1zM47 106h1v1h-1z"/></g><g class="leg-pose leg-step-3"><path class="a-ink" d="M36 58h14v1h-14zM36 59h15v1h-15zM37 60h14v1h-14zM37 61h14v1h-14zM37 62h15v1h-15zM38 63h14v1h-14zM38 64h14v1h-14zM39 65h14v1h-14zM39 66h14v1h-14zM40 67h13v1h-13zM40 68h13v1h-13zM41 69h13v1h-13zM42 70h13v1h-13zM43 71h12v1h-12zM43 72h12v1h-12zM43 73h13v1h-13zM44 74h12v1h-12zM43 75h13v1h-13zM45 76h11v1h-11zM44 77h12v1h-12zM44 78h12v1h-12zM44 79h12v1h-12zM44 80h13v1h-13zM45 81h12v1h-12zM45 82h12v1h-12zM45 83h12v1h-12zM45 84h12v1h-12zM45 85h12v1h-12zM45 86h12v1h-12zM45 87h13v1h-13zM45 88h13v1h-13zM45 89h13v1h-13zM45 90h13v1h-13zM46 91h12v1h-12zM46 92h12v1h-12zM47 93h12v1h-12zM47 94h13v1h-13zM47 95h13v1h-13zM47 96h13v1h-13zM47 97h11v1h-11zM47 98h10v1h-10zM50 99h8v1h-8zM50 100h7v1h-7zM50 101h4v1h-4zM49 102h1v1h-1zM49 103h1v1h-1zM49 104h1v1h-1zM49 105h1v1h-1z"/></g></g><g class="book-stack"><path class="a-accent" d="M64 101h12v1h-12zM61 102h19v1h-19zM60 103h2v1h-2zM65 103h9v1h-9z"/></g><g class="sparks"><g class="spark drift-a"><path class="a-accent" d="M63 34h2v1h-2zM63 35h2v1h-2z"/></g><g class="spark drift-b"><path class="a-accent" d="M67 27h1v1h-1zM67 28h1v1h-1z"/></g><g class="spark drift-c"><path class="a-accent" d="M69 39h1v1h-1z"/></g></g></svg>

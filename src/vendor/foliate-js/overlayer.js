@@ -46,6 +46,16 @@ export class Overlayer {
             for (const { left, top, right, bottom } of obj.rects)
                 if (top <= y && left <= x && bottom > y && right > x)
                     return [key, obj.range]
+            // 画在选区外的附加标记（如「注」字）可用 data-hit-area 声明可点区域
+            const el = obj.element
+            const hitArea = el?.matches?.('[data-hit-area]')
+                ? el
+                : el?.querySelector?.('[data-hit-area]')
+            if (hitArea) {
+                const { left, top, right, bottom } = hitArea.getBoundingClientRect()
+                if (top <= y && left <= x && bottom > y && right > x)
+                    return [key, obj.range]
+            }
         }
         return []
     }

@@ -5,8 +5,8 @@
  *   选中文字 → 弹出「复制 / 高亮 / 波浪线 / 下划线 / 写想法 / AI问书」
  *   高亮展开马克笔 / 荧光笔，下划线展开直线 / 虚线
  *   点画笔 → 把选区落成一条标注并立刻画到书页上
- *   点「写想法」→ 先落一条马克笔，再打开笔记面板
- *   点已有标注 → 打开笔记面板（可写笔记 / 删除）
+ *   点「写想法」→ 落一条 note 标注（虚线 + 「注」字标记），再打开笔记面板
+ *   点已有标注（含「注」字标记）→ 打开笔记面板（可写笔记 / 删除）
  *
  * foliate 侧的时序（见 view.js / paginator.js）：
  *   章节文档加载 → `create-overlayer` → view 建 Overlayer → 发 `create-overlay`
@@ -27,8 +27,14 @@ import {
   withNote,
 } from '../../core/annotations'
 import { deleteAnnotationRecord, listAnnotations, putAnnotation } from '../../core/Storage'
+import {
+  DEFAULT_NOTE_MARKER_STYLE,
+  loadNoteMarkerStyle,
+  type NoteMarkerStyle,
+} from '../../core/noteMarkerStyle'
 // @ts-expect-error —— foliate-js 为无类型纯 JS 库
 import { Overlayer } from '../../vendor/foliate-js/overlayer.js'
+import { drawNoteMarker } from './noteMarker'
 import { clearSelectionOverlay, paintSelectionOverlay } from './selectionOverlay'
 
 /** 选区 / 标注在**屏幕**上的包围盒（fixed 定位用） */
@@ -189,8 +195,32 @@ function selectionGeometry(view: FoliateViewLike, range: Range): SelectionGeomet
   }
 }
 
+/**
+ * note 样式 = 原虚线下划线 + 「注」字标记。
+ * 虚线保留标注范围，让读者知道这段话被标记过；标记只负责提示这里有一条想法。
+ */
+export function drawNoteAnnotation(
+  rects: ArrayLike<DOMRect>,
+  options: Record<string, unknown> = {},
+): SVGGElement {
+  const color = typeof options.color === 'string' ? options.color : '#7a2fa8'
+  const writingMode =
+    typeof options.writingMode === 'string' ? options.writingMode : undefined
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g') as SVGGElement
+  g.append(
+    Overlayer.dashed(rects, { color, width: 2, writingMode }),
+    drawNoteMarker(rects, {
+      color,
+      writingMode,
+      noteStyle: options.noteStyle as NoteMarkerStyle | undefined,
+    }),
+  )
+  return g
+}
+
 /** 按标注样式选 foliate 的画法 */
 function drawFuncFor(style: AnnotationStyle | undefined) {
+  if (style === 'note') return drawNoteAnnotation
   if (style === 'squiggly') return Overlayer.squiggly
   if (style === 'underline') return Overlayer.underline
   if (style === 'dashed') return Overlayer.dashed
@@ -200,14 +230,16 @@ function drawFuncFor(style: AnnotationStyle | undefined) {
 
 /**
  * 各画笔的绘制参数。
- * 荧光笔与线条类都要把章节当前 writing-mode 交给 foliate 决定横画还是竖画；
+ * 荧光笔、线条类与「注」字标记都要把章节当前 writing-mode 交给画法决定方向；
  * 马克笔铺整条行盒，不需要方向。
  */
 export function annotationDrawOptions(
   style: AnnotationStyle | undefined,
   color: string,
   writingMode?: string,
+  noteStyle: NoteMarkerStyle = DEFAULT_NOTE_MARKER_STYLE,
 ): Record<string, unknown> {
+  if (style === 'note') return { color, writingMode, noteStyle }
   if (style === 'marker' || style == null) return { color }
   if (style === 'highlighter') return { color, writingMode }
   return { color, width: 2, writingMode }
@@ -340,7 +372,7 @@ export function useAnnotations({ getView, getCurrentLabel }: UseAnnotationsOptio
       setList([...annotationsRef.current, annotation])
       // 收掉工具栏并清掉原生选区（否则会留一块灰底盖在刚画好的笔迹上）
       dismiss()
-      // 「写想法」入口：先落一条马克笔，再把笔记面板顶上来并聚焦输入框
+      // 「写想法」入口：落一条 note 标注，再把笔记面板顶上来并聚焦输入框
       if (openNote) setEditing({ annotation, geometry: pending.geometry, focusNote: true })
       try {
         await view.addAnnotation(annotation)
@@ -486,7 +518,12 @@ export function useAnnotations({ getView, getCurrentLabel }: UseAnnotationsOptio
           doc?.body && doc.defaultView
             ? doc.defaultView.getComputedStyle(doc.body).writingMode
             : undefined
-        const options = annotationDrawOptions(annotation.style, color, writingMode)
+        const options = annotationDrawOptions(
+          annotation.style,
+          color,
+          writingMode,
+          loadNoteMarkerStyle(),
+        )
         draw(drawFuncFor(annotation.style), options)
       }
 

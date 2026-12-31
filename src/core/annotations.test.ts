@@ -40,6 +40,9 @@ describe('createAnnotation', () => {
     expect(squiggly.color).toBe('purple')
     const dashed = createAnnotation({ ...base, kind: 'highlight', style: 'dashed', now: 1 })
     expect(dashed.color).toBe('purple')
+    const note = createAnnotation({ ...base, kind: 'highlight', style: 'note', now: 1 })
+    expect(note.style).toBe('note')
+    expect(note.color).toBe('purple')
     const highlighter = createAnnotation({
       ...base,
       kind: 'highlight',
